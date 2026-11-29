@@ -17,6 +17,8 @@ import { calculateQuotationTotals } from '@/utils/quotationCalculations';
 import { fetchAndComputeICUTotal } from '@/hooks/useICUCalculator';
 import type { Room, Device, Quotation } from '@/types/types';
 import SurveyImportButton from '@/components/smart-home/SurveyImportButton';
+import SwitchPricingOptions from '@/components/smart-home/SwitchPricingOptions';
+import type { BuiltQuotation } from '@/utils/surveyImport';
 import DeviceManager from '@/components/smart-home/DeviceManager';
 import SummaryDashboard from '@/components/smart-home/SummaryDashboard';
 import QuotationSummary from '@/components/smart-home/QuotationSummary';
@@ -502,7 +504,10 @@ export default function HomePage() {
     }
   };
 
-  const handleSaveQuotation = async () => {
+  // `override` = a quotation built from an imported survey (kept in memory, so it never touches the working draft)
+  const handleSaveQuotation = async (override?: { rooms: Room[]; devices: Device[]; client: { client_name: string; address: string; phone_number: string; project_code: string } }): Promise<boolean> => {
+    const saveRooms = override?.rooms ?? rooms;
+    const saveDevices = override?.devices ?? devices;
     try {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       
@@ -512,11 +517,11 @@ export default function HomePage() {
           description: 'You must be logged in to save a quotation.',
           variant: 'destructive'
         });
-        return;
+        return false;
       }
       
       // Get client info from the form (works for both edit and normal mode)
-      const clientInfoFromForm = clientInfoRef.current?.getClientInfo();
+      const clientInfoFromForm = override?.client ?? clientInfoRef.current?.getClientInfo();
       
       if (!clientInfoFromForm || !clientInfoFromForm.client_name || !clientInfoFromForm.project_code) {
         toast({
@@ -524,21 +529,21 @@ export default function HomePage() {
           description: 'Please fill in client information before saving.',
           variant: 'destructive'
         });
-        return;
+        return false;
       }
 
       const [commissioning, icuCalc] = await Promise.all([
         commissioningInstallationApi.get(),
-        fetchAndComputeICUTotal(devices)
+        fetchAndComputeICUTotal(saveDevices)
       ]);
       const commissioningFee = commissioning?.commissioning_fee || 0;
       const visitFee = commissioning?.visit_fee || 0;
-      const installationFee = devices.length > 0 ? icuCalc.finalTotal : (commissioning?.installation_fee || 0);
+      const installationFee = saveDevices.length > 0 ? icuCalc.finalTotal : (commissioning?.installation_fee || 0);
       const discountType = commissioning?.discount_type || null;
       const discountValue = commissioning?.discount_value || 0;
 
       const { devicesWithDistribution, totalAmount } = calculateQuotationTotals(
-        devices,
+        saveDevices,
         commissioningFee,
         visitFee,
         installationFee,
@@ -553,7 +558,7 @@ export default function HomePage() {
         client_phone: clientInfoFromForm.phone_number || null,
         global_protocol: null,
         vat_percentage: 0,
-        rooms_data: rooms,
+        rooms_data: saveRooms,
         devices_data: devicesWithDistribution,
         commissioning_price: commissioningFee,
         visit_price: visitFee,
@@ -596,7 +601,7 @@ export default function HomePage() {
         // Update existing quotation
         const newRemainingBalance = totalAmount - (editingQuotation?.total_paid || 0);
         await quotationsApi.update(editQuotationId, {
-          rooms_data: rooms,
+          rooms_data: saveRooms,
           devices_data: devicesWithDistribution,
           commissioning_price: commissioningFee,
           visit_price: visitFee,
@@ -636,6 +641,7 @@ export default function HomePage() {
         // Navigate to the new quotation
         navigate(`/quotation/${savedQuotation.id}`);
       }
+      return true;
     } catch (error) {
       console.error('Error saving quotation:', error);
       const errorMessage = error instanceof Error ? error.message : 'Failed to save quotation. Please try again.';
@@ -644,7 +650,23 @@ export default function HomePage() {
         description: errorMessage,
         variant: 'destructive',
       });
+      return false;
     }
+  };
+
+  // Survey import → a normal Draft quotation that waits for the admin's approval (nothing is written to the working draft)
+  const handleSurveyImported = async (built: BuiltQuotation) => {
+    // unique project code: re-importing the same survey must not collide with the first quotation
+    let code = built.client.project_code;
+    const { data: same } = await supabase.from('quotations').select('project_code').like('project_code', `${code}%`);
+    if (same && same.length > 0) {
+      const taken = new Set(same.map((q) => q.project_code));
+      let n = 2;
+      while (taken.has(`${code}-${n}`)) n++;
+      code = `${code}-${n}`;
+    }
+    const ok = await handleSaveQuotation({ rooms: built.rooms, devices: built.devices, client: { ...built.client, project_code: code } });
+    if (!ok) throw new Error('المقايسة ما اتحفظتش (شوف رسالة الخطأ اللي فوق).');
   };
 
   // Room templates with suggested devices
@@ -859,7 +881,7 @@ export default function HomePage() {
             <span className="text-sm sm:text-base">View Saved Quotations</span>
           </Button>
           <Button 
-            onClick={handleSaveQuotation}
+            onClick={() => handleSaveQuotation()}
             variant="default"
             size="lg"
             className="gap-2 shadow-lg w-full sm:w-auto bg-[#084a87e6] bg-none"
@@ -909,11 +931,12 @@ export default function HomePage() {
               <div className="mt-3 flex justify-end">
                 <SurveyImportButton
                   clientInfoRef={clientInfoRef}
-                  onImported={(r, d) => { setRooms(prev => [...prev, ...r]); setDevices(prev => [...prev, ...d]); }}
+                  onImported={handleSurveyImported}
                 />
               </div>
             )}
             <SummaryDashboard devices={devices} rooms={rooms} />
+            <SwitchPricingOptions devices={devices} onDevicesChange={setDevices} isEditMode={!!editQuotationId} />
             <DeviceManager 
               rooms={rooms} 
               devices={devices} 

@@ -97,15 +97,16 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
 
   const validateCategory = (category: string): DeviceCategory | null => {
     const validCategories: DeviceCategory[] = [
-      'mini_switch', 'touch_switch', 'shutter_switch', 'smart_shutter_switch', 'curtain_switch',
-      'curtain_motor', 'curtain_rail', 'roller_blind_motor', 'smart_plug',
+      'mini_switch', 'touch_switch', 'shutter_switch', 'mini_shutter_switch', 'smart_shutter_switch', 'touch_shutter_switch',
+      'curtain_switch', 'curtain_motor', 'curtain_rail', 'roller_blind_motor', 'smart_plug',
       'ir_remote', 'gas_sensor', 'water_leak_sensor', 'motion_sensor', 'presence_sensor', 'smoke_sensor',
-      'gas_valve', 'water_valve', 'intercom', 'camera', 'zigbee_hub', 'matter_hub',
+      'gas_valve', 'water_valve', 'intercom', 'camera', 'wifi_camera', 'smart_lock', 'zigbee_hub', 'matter_hub',
       'access_point', 'repeater', 'mesh_wifi', 'network_switch',
-      'cat6_cable', 'bracket', 'nvr', 'hdd', 'custom_device'
+      'cat6_cable', 'bracket', 'nvr', 'hdd', 'memory_card', 'central_control', 'voice_assistant', 'cctv_security', 'networking',
+      'custom_device'
     ];
     
-    const normalized = category.toLowerCase().trim();
+    const normalized = String(category ?? '').toLowerCase().trim().replace(/[\s-]+/g, '_');
     return validCategories.includes(normalized as DeviceCategory) 
       ? normalized as DeviceCategory 
       : null;
@@ -113,8 +114,8 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
 
   const validateProtocol = (protocol: string): Protocol | null => {
     if (!protocol) return null;
-    const validProtocols: Protocol[] = ['zigbee', 'matter', 'wifi', 'wired', 'lan'];
-    const normalized = protocol.toLowerCase().trim();
+    const validProtocols: Protocol[] = ['zigbee', 'matter', 'wifi', 'wired', 'lan', 'knx'];
+    const normalized = String(protocol).toLowerCase().replace(/[^a-z]/g, '');
     return validProtocols.includes(normalized as Protocol) 
       ? normalized as Protocol 
       : null;
@@ -122,8 +123,8 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
 
   const validateGang = (gang: string): SwitchGang | null => {
     if (!gang) return null;
-    const validGangs: SwitchGang[] = ['1', '2', '3', '4'];
-    const normalized = gang.toString().trim();
+    const validGangs: SwitchGang[] = ['1', '2', '3', '4', '5', '6', '7', '8'];
+    const normalized = gang.toString().trim().replace(/\.0+$/, '');
     return validGangs.includes(normalized as SwitchGang) 
       ? normalized as SwitchGang 
       : null;
@@ -195,6 +196,19 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
           if (intercomType) {
             priceData.intercom_type = intercomType;
           }
+
+          // optional extra columns (cameras / NVR / HDD / switches)
+          const extra = (v: unknown) => (v == null || String(v).trim() === '' ? null : String(v).trim().toLowerCase());
+          const camRes = extra(row['Camera Resolution'] ?? row.camera_resolution);
+          if (camRes) priceData.camera_resolution = /^\d+$/.test(camRes) ? `${camRes}mp` : camRes;
+          const nvrCh = extra(row['NVR Channels'] ?? row.nvr_channels);
+          if (nvrCh) priceData.nvr_channels = /^\d+$/.test(nvrCh) ? `${nvrCh}ch` : nvrCh;
+          const hddCap = extra(row['HDD Capacity'] ?? row.hdd_capacity);
+          if (hddCap) priceData.hdd_capacity = /^\d+$/.test(hddCap) ? `${hddCap}tb` : hddCap;
+          const swPorts = extra(row['Switch Ports'] ?? row.switch_ports);
+          if (swPorts) priceData.switch_ports = swPorts;
+          const swType = extra(row['Switch Type'] ?? row.switch_type);
+          if (swType) priceData.switch_type = swType;
 
           await devicePricesApi.upsert(priceData);
           results.success++;

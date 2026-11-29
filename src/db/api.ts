@@ -280,11 +280,14 @@ export const devicePricesApi = {
     return Array.isArray(data) ? data : [];
   },
 
+  // NOTE: the price list may contain duplicate rows for one configuration (older Excel uploads did that).
+  // maybeSingle() errors on duplicates and the caller then silently got 0, so take the newest row with a price instead.
   async getPrice(category: DeviceCategory, protocol?: Protocol | null, gang?: SwitchGang | null, intercomType?: IntercomType | null): Promise<number> {
     let query = supabase
       .from('device_prices')
       .select('unit_price')
-      .eq('category', category);
+      .eq('category', category)
+      .gt('unit_price', 0);
 
     if (protocol != null) {
       query = query.eq('protocol', protocol);
@@ -296,8 +299,8 @@ export const devicePricesApi = {
       query = query.eq('intercom_type', intercomType);
     }
 
-    const { data } = await query.maybeSingle();
-    return data?.unit_price || 0;
+    const { data } = await query.order('updated_at', { ascending: false }).limit(1);
+    return data?.[0]?.unit_price || 0;
   },
 
   async getCostPrice(category: DeviceCategory, protocol?: Protocol | null, gang?: SwitchGang | null, intercomType?: IntercomType | null): Promise<number> {
@@ -316,8 +319,8 @@ export const devicePricesApi = {
       query = query.eq('intercom_type', intercomType);
     }
 
-    const { data } = await query.maybeSingle();
-    return data?.cost_price || 0;
+    const { data } = await query.order('updated_at', { ascending: false }).limit(1);
+    return data?.[0]?.cost_price || 0;
   },
 
   async upsert(price: Omit<DevicePrice, 'created_at' | 'updated_at'>): Promise<DevicePrice> {
@@ -332,20 +335,17 @@ export const devicePricesApi = {
         .maybeSingle();
       existingPrice = existing;
     } else {
-      const { data: existing } = await supabase
-        .from('device_prices')
-        .select('*')
-        .eq('category', price.category)
-        .eq('protocol', price.protocol || null)
-        .eq('gang', price.gang || null)
-        .eq('camera_resolution', price.camera_resolution || null)
-        .eq('camera_type', price.camera_type || null)
-        .eq('nvr_channels', price.nvr_channels || null)
-        .eq('hdd_capacity', price.hdd_capacity || null)
-        .eq('intercom_type', price.intercom_type || null)
-        .eq('switch_type', price.switch_type || null)
-        .eq('switch_ports', price.switch_ports || null)
-        .maybeSingle();
+      // .eq(col, null) never matches NULL in PostgREST (it needs .is), so the old lookup never found the existing row
+      // and every Excel upload inserted a duplicate. Match NULLs explicitly and update the newest matching row.
+      const cols: Array<[string, unknown]> = [
+        ['protocol', price.protocol], ['gang', price.gang], ['camera_resolution', price.camera_resolution],
+        ['camera_type', price.camera_type], ['nvr_channels', price.nvr_channels], ['hdd_capacity', price.hdd_capacity],
+        ['intercom_type', price.intercom_type], ['switch_type', price.switch_type], ['switch_ports', price.switch_ports],
+      ];
+      let q = supabase.from('device_prices').select('*').eq('category', price.category);
+      for (const [col, v] of cols) q = v == null || v === '' ? q.is(col, null) : q.eq(col, v as string);
+      const { data: found } = await q.order('updated_at', { ascending: false }).limit(1);
+      const existing = found?.[0] ?? null;
 
       existingPrice = existing;
     }

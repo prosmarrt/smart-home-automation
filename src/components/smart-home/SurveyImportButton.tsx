@@ -2,19 +2,22 @@ import { useRef, useState } from 'react';
 import { FileUp, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { roomsApi, devicesApi, devicePricesApi } from '@/db/api';
-import { mapRow, parseSurveyFile, roomKey, roomLabel } from '@/utils/surveyImport';
-import type { Device, Room } from '@/types/types';
+import { buildQuotationFromSurvey, parseSurveyFile, type BuiltQuotation } from '@/utils/surveyImport';
+import { loadPriceRows } from '@/utils/priceResolver';
 import type { ClientInfoSectionRef } from './ClientInfoSection';
 
 interface Props {
   clientInfoRef: React.RefObject<ClientInfoSectionRef>;
-  onImported: (rooms: Room[], devices: Device[]) => void;
+  /** Receives the finished quotation (rooms, devices, client). The page saves it as a Draft that waits for approval. */
+  onImported: (built: BuiltQuotation) => Promise<void> | void;
   disabled?: boolean;
 }
 
-// "رفع معاينة": reads a PROSMART_SURVEY .xlsx from prosmart-field and builds the quotation draft
-// (client info + one room per surveyed room + devices with prices from the price list).
+const list = (label: string, a: string[]) => (a.length ? `${label} (${a.length}): ${a.slice(0, 6).join('، ')}${a.length > 6 ? '…' : ''}` : '');
+
+// "رفع معاينة": reads a PROSMART_SURVEY .xlsx from prosmart-field and builds a normal quotation:
+// one room per surveyed room, categorised devices priced from the price list, client data from the survey.
+// The result is saved as a Draft quotation and waits for the admin's approval.
 export default function SurveyImportButton({ clientInfoRef, onImported, disabled }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -26,59 +29,28 @@ export default function SurveyImportButton({ clientInfoRef, onImported, disabled
     if (!file) return;
     setBusy(true);
     try {
-      const { info, rows } = await parseSurveyFile(file);
-      if (!rows.length) throw new Error('الملف مفيهوش أي أجهزة.');
+      const parsed = await parseSurveyFile(file);
+      if (!parsed.rows.length) throw new Error('الملف مفيهوش أي أجهزة.');
 
-      // 1) rooms (one per section+floor+room)
-      const roomByKey = new Map<string, Room>();
-      for (const r of rows) {
-        const k = roomKey(r);
-        if (!roomByKey.has(k)) roomByKey.set(k, await roomsApi.create(roomLabel(r)));
-      }
+      // whole price list once (so a duplicate / missing row can never silently give 0)
+      const priceRows = await loadPriceRows();
+      if (!priceRows.length) throw new Error('قايمة الأسعار فاضية. ارفع ملف الأسعار من Pricing الأول.');
 
-      // 2) devices (price from the price list; 0 when there is none)
-      const devices: Device[] = [];
-      let custom = 0;
-      for (const r of rows) {
-        const spec = mapRow(r, info);
-        if (spec.category === 'custom_device') custom++;
-        let unit_price = 0;
-        if (spec.category !== 'custom_device') {
-          try { unit_price = await devicePricesApi.getPrice(spec.category, spec.protocol, spec.gang ?? null, spec.intercom_type ?? null); } catch { /* keep 0 */ }
-        }
-        devices.push(
-          await devicesApi.create({
-            category: spec.category,
-            room_id: roomByKey.get(roomKey(r))!.id,
-            protocol: spec.protocol,
-            quantity: r.qty,
-            unit_price,
-            vat_rate: 0,
-            gang: spec.gang,
-            intercom_type: spec.intercom_type,
-            camera_type: spec.camera_type,
-            camera_resolution: spec.camera_resolution,
-            nvr_channels: spec.nvr_channels,
-            hdd_capacity: spec.hdd_capacity,
-            custom_name: spec.custom_name,
-          }),
-        );
-      }
-
-      // 3) client data
       const cur = clientInfoRef.current?.getClientInfo();
-      clientInfoRef.current?.setClientInfoFromQuotation({
-        client_name: info.customer,
-        client_address: info.location || null,
-        client_phone: cur?.phone_number || null,
-        project_code: cur?.project_code || (info.order_no ? `SV-${info.order_no}` : `SV-${Date.now()}`),
-      });
+      const built = buildQuotationFromSurvey(parsed, priceRows, { phone_number: cur?.phone_number, project_code: cur?.project_code });
+      await onImported(built);
 
-      onImported([...roomByKey.values()], devices);
-      toast({
-        title: 'تم استيراد المعاينة',
-        description: `${roomByKey.size} غرفة · ${devices.length} صنف${custom ? ` · ${custom} صنف اتضاف كـ Custom وسعره 0 (راجعه)` : ''}`,
-      });
+      const r = built.report;
+      const lines = [
+        `${built.rooms.length} غرفة · ${built.devices.length} صنف — اتحفظت كمقايسة مستنية الموافقة`,
+        list('من غير سعر في القايمة', r.unpriced),
+        list('مالهاش فئة (Custom)', r.custom),
+        list('سعرها محسوب من سعر أساسي', r.derived),
+        list('سعرها من بروتوكول تاني', r.fallback),
+        ...r.assumed,
+        ...r.notes,
+      ].filter(Boolean);
+      toast({ title: 'تم استيراد المعاينة', description: lines.join('\n') });
     } catch (err) {
       toast({ title: 'فشل استيراد المعاينة', description: err instanceof Error ? err.message : 'حصل خطأ', variant: 'destructive' });
     } finally {
