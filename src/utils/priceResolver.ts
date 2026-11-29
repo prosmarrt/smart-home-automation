@@ -27,12 +27,12 @@ const ATTRS = ['protocol', 'gang', 'intercom_type', 'camera_resolution', 'nvr_ch
 const val = (v: unknown): string | null => (v == null || v === '' ? null : String(v).toLowerCase());
 
 export function findPrice(rows: DevicePrice[], spec: PriceSpec): number {
-  let best: DevicePrice | null = null;
+  // 1) score every usable row, keep the best-scoring ones
   let bestScore = -Infinity;
+  let best: DevicePrice[] = [];
   for (const c of rows) {
     if (c.category !== spec.category) continue;
-    const price = Number(c.unit_price);
-    if (!(price > 0)) continue;
+    if (!(Number(c.unit_price) > 0)) continue;
     let score = 0;
     let ok = true;
     if (spec.empty?.some((a) => val((c as unknown as Record<string, unknown>)[a]) !== null)) continue;
@@ -43,17 +43,25 @@ export function findPrice(rows: DevicePrice[], spec: PriceSpec): number {
         if (sv !== cv) { ok = false; break; }
         score += 2; // exact match on this attribute
       } else if (sv === null && cv !== null) {
-        score -= 1; // the row is more specific than what was asked
+        score -= 1; // the row is more specific than what was asked (e.g. a flat / concave variant)
       }
       // sv set + cv empty: the row applies to any value of this attribute (wildcard) → neutral
     }
     if (!ok) continue;
-    if (score > bestScore || (score === bestScore && best && c.updated_at > best.updated_at)) {
-      best = c;
-      bestScore = score;
-    }
+    if (score > bestScore) { bestScore = score; best = [c]; }
+    else if (score === bestScore) best.push(c);
   }
-  return best ? Number(best.unit_price) : 0;
+  if (best.length === 0) return 0;
+
+  // 2) rows with the very same configuration are duplicates → the newest one wins
+  const byConfig = new Map<string, DevicePrice>();
+  for (const c of best) {
+    const key = ATTRS.map((a) => val((c as unknown as Record<string, unknown>)[a]) ?? '').join('|');
+    const old = byConfig.get(key);
+    if (!old || c.updated_at > old.updated_at) byConfig.set(key, c);
+  }
+  // 3) different variants of the same product (flat / concave, wall / ceiling ...): the cheapest is the base model
+  return Math.min(...[...byConfig.values()].map((c) => Number(c.unit_price)));
 }
 
 /** Protocols to try, in order, when the exact one has no price (non-switch devices only; reported to the user). */

@@ -84,6 +84,7 @@ export interface DeviceSpec {
   mesh_model?: string;
   cable_length?: number;
   custom_name?: string; // set when there is no matching category → added as a custom device
+  customVariant?: string; // custom device whose price is in the price list (category custom_device + this variant)
   strictProtocol?: boolean; // switches: never borrow a price from another protocol
   assumed?: string; // the mapping is a judgement call the user should check
 }
@@ -113,6 +114,10 @@ const PORTS = [4, 8, 16, 24];
 
 // Patterns are written against norm()-ed text (Arabic + English name together), most specific first.
 const RULES: Rule[] = [
+  // custom products that have a price row (custom_device + variant) in the price list
+  [/ديمر|dimmer/, () => ({ category: 'custom_device', protocol: null, customVariant: 'smart_dimmer' })],
+  [/قفل (?:باب )?كهربائي|electric door strike|door strike/, () => ({ category: 'custom_device', protocol: null, customVariant: 'electric_door_strike' })],
+  [/محول 5|5 ?v(?:olt)? adapt/, () => ({ category: 'custom_device', protocol: null, customVariant: '5_volt_adaptor' })],
   // switches
   [/تاتش سويتش\s*(\d)|touch switch\s*(\d)/, (m, c) => { const g = m[1] ?? m[2]; return GANGS.includes(g) ? { category: 'touch_switch', protocol: c.protocol, gang: g as SwitchGang, strictProtocol: true } : null; }],
   [/ميني سويتش\s*(\d)|mini switch\s*(\d)/, (m, c) => { const g = m[1] ?? m[2]; return GANGS.includes(g) ? { category: 'mini_switch', protocol: c.protocol, gang: g as SwitchGang, strictProtocol: true } : null; }],
@@ -160,7 +165,7 @@ export function mapRow(r: SurveyRow, info: SurveyInfo): DeviceSpec {
     const m = text.match(re);
     if (!m) continue;
     const spec = make(m, ctx);
-    if (spec) return spec;
+    if (spec) return spec.customVariant ? { ...spec, custom_name: r.item_ar } : spec;
     break; // matched a known item that has no category → custom
   }
   return { category: 'custom_device', protocol: null, custom_name: r.item_en && r.item_en !== r.item_ar ? `${r.item_ar} / ${r.item_en}` : r.item_ar };
@@ -185,9 +190,12 @@ const HDD_DEFAULT: Record<string, number> = { '1tb': 120, '2tb': 200, '4tb': 350
 export interface PricedSpec { price: number; how: 'list' | 'derived' | 'protocol-fallback' | 'builtin' | 'none' }
 
 export function priceSpec(rows: DevicePrice[], s: DeviceSpec): PricedSpec {
-  if (s.category === 'custom_device') return { price: 0, how: 'none' };
+  if (s.category === 'custom_device' && !s.customVariant) return { price: 0, how: 'none' };
   const done = (price: number, how: PricedSpec['how']): PricedSpec => (price > 0 ? { price, how } : { price: 0, how: 'none' });
 
+  if (s.category === 'custom_device') {
+    return done(findPrice(rows, { category: 'custom_device', intercom_type: s.customVariant }), 'list');
+  }
   if (s.category === 'camera') {
     const exact = findPrice(rows, { category: 'camera', protocol: 'wired', camera_resolution: s.camera_resolution });
     if (exact > 0) return done(exact, 'list');
@@ -260,7 +268,7 @@ export function buildQuotationFromSurvey(
 
     const spec = mapRow(r, info);
     const { price, how } = priceSpec(priceRows, spec);
-    if (spec.category === 'custom_device') report.custom.push(r.item_ar);
+    if (spec.category === 'custom_device' && how === 'none') report.custom.push(r.item_ar);
     else if (how === 'none') report.unpriced.push(r.item_ar);
     else if (how === 'derived' || how === 'builtin') report.derived.push(r.item_ar);
     else if (how === 'protocol-fallback') report.fallback.push(r.item_ar);

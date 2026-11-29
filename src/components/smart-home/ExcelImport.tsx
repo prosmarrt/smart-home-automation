@@ -6,7 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useToast } from '@/hooks/use-toast';
 import { devicePricesApi } from '@/db/api';
 import * as XLSX from 'xlsx';
-import type { DeviceCategory, Protocol, SwitchGang, IntercomType } from '@/types/types';
+import { mapPriceRow, configKey } from '@/utils/priceSheetMap';
 
 interface ExcelImportProps {
   onImportComplete: () => void;
@@ -26,6 +26,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
     success: number;
     failed: number;
     errors: string[];
+    warnings: string[];
   } | null>(null);
   const { toast } = useToast();
 
@@ -95,50 +96,6 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
     });
   };
 
-  const validateCategory = (category: string): DeviceCategory | null => {
-    const validCategories: DeviceCategory[] = [
-      'mini_switch', 'touch_switch', 'shutter_switch', 'mini_shutter_switch', 'smart_shutter_switch', 'touch_shutter_switch',
-      'curtain_switch', 'curtain_motor', 'curtain_rail', 'roller_blind_motor', 'smart_plug',
-      'ir_remote', 'gas_sensor', 'water_leak_sensor', 'motion_sensor', 'presence_sensor', 'smoke_sensor',
-      'gas_valve', 'water_valve', 'intercom', 'camera', 'wifi_camera', 'smart_lock', 'zigbee_hub', 'matter_hub',
-      'access_point', 'repeater', 'mesh_wifi', 'network_switch',
-      'cat6_cable', 'bracket', 'nvr', 'hdd', 'memory_card', 'central_control', 'voice_assistant', 'cctv_security', 'networking',
-      'custom_device'
-    ];
-    
-    const normalized = String(category ?? '').toLowerCase().trim().replace(/[\s-]+/g, '_');
-    return validCategories.includes(normalized as DeviceCategory) 
-      ? normalized as DeviceCategory 
-      : null;
-  };
-
-  const validateProtocol = (protocol: string): Protocol | null => {
-    if (!protocol) return null;
-    const validProtocols: Protocol[] = ['zigbee', 'matter', 'wifi', 'wired', 'lan', 'knx'];
-    const normalized = String(protocol).toLowerCase().replace(/[^a-z]/g, '');
-    return validProtocols.includes(normalized as Protocol) 
-      ? normalized as Protocol 
-      : null;
-  };
-
-  const validateGang = (gang: string): SwitchGang | null => {
-    if (!gang) return null;
-    const validGangs: SwitchGang[] = ['1', '2', '3', '4', '5', '6', '7', '8'];
-    const normalized = gang.toString().trim().replace(/\.0+$/, '');
-    return validGangs.includes(normalized as SwitchGang) 
-      ? normalized as SwitchGang 
-      : null;
-  };
-
-  const validateIntercomType = (type: string): IntercomType | null => {
-    if (!type) return null;
-    const validTypes: IntercomType[] = ['doorbell', 'indoor_station'];
-    const normalized = type.toLowerCase().trim();
-    return validTypes.includes(normalized as IntercomType) 
-      ? normalized as IntercomType 
-      : null;
-  };
-
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -155,60 +112,42 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
       const results = {
         success: 0,
         failed: 0,
-        errors: [] as string[]
+        errors: [] as string[],
+        warnings: [] as string[]
       };
+      const seen = new Map<string, { row: number; price: number }>();
 
       for (let i = 0; i < jsonData.length; i++) {
-        const row = jsonData[i];
+        const raw = jsonData[i];
         const rowNum = i + 2;
+        // header names are matched loosely (case / spaces), e.g. " Intercom Type"
+        const row: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(raw)) row[String(k).trim().toLowerCase().replace(/\s+/g, '_')] = v;
+        if (row.category == null || String(row.category).trim() === '') continue; // empty line
 
         try {
-          const category = validateCategory(row.Category || row.category);
-          if (!category) {
-            results.errors.push(`Row ${rowNum}: Invalid category "${row.Category}"`);
+          const mapped = mapPriceRow({
+            category: row.category,
+            protocol: row.protocol,
+            gang: row.gang,
+            variant: row.intercom_type ?? row.variant ?? row.type,
+            price: row.unit_price ?? row.price,
+            cost: row.cost_price ?? row.cost,
+          });
+          if (typeof mapped === 'string') {
+            results.errors.push(`Row ${rowNum}: ${mapped}`);
             results.failed++;
             continue;
           }
+          const priceData: any = { ...mapped };
 
-          const unitPrice = Number.parseFloat(row['Unit Price'] || row.unit_price || row.price);
-          if (Number.isNaN(unitPrice) || unitPrice < 0) {
-            results.errors.push(`Row ${rowNum}: Invalid unit price`);
-            results.failed++;
-            continue;
+          // two rows with the same configuration overwrite each other in the database: tell the user
+          const key = configKey(mapped);
+          const prev = seen.get(key);
+          if (prev) {
+            results.warnings.push(`Rows ${prev.row} and ${rowNum} have the same configuration (${mapped.category}${mapped.protocol ? ' / ' + mapped.protocol : ''}${mapped.gang ? ' / ' + mapped.gang + ' gang' : ''}): ${prev.price} vs ${mapped.unit_price}. Only ${mapped.unit_price} is kept. Give them a different Protocol / Gang / variant if both are needed.`);
           }
-
-          const priceData: any = {
-            category,
-            unit_price: unitPrice
-          };
-
-          const protocol = validateProtocol(row.Protocol || row.protocol || '');
-          if (protocol) {
-            priceData.protocol = protocol;
-          }
-
-          const gang = validateGang(row.Gang || row.gang || '');
-          if (gang) {
-            priceData.gang = gang;
-          }
-
-          const intercomType = validateIntercomType(row['Intercom Type'] || row.intercom_type || '');
-          if (intercomType) {
-            priceData.intercom_type = intercomType;
-          }
-
-          // optional extra columns (cameras / NVR / HDD / switches)
-          const extra = (v: unknown) => (v == null || String(v).trim() === '' ? null : String(v).trim().toLowerCase());
-          const camRes = extra(row['Camera Resolution'] ?? row.camera_resolution);
-          if (camRes) priceData.camera_resolution = /^\d+$/.test(camRes) ? `${camRes}mp` : camRes;
-          const nvrCh = extra(row['NVR Channels'] ?? row.nvr_channels);
-          if (nvrCh) priceData.nvr_channels = /^\d+$/.test(nvrCh) ? `${nvrCh}ch` : nvrCh;
-          const hddCap = extra(row['HDD Capacity'] ?? row.hdd_capacity);
-          if (hddCap) priceData.hdd_capacity = /^\d+$/.test(hddCap) ? `${hddCap}tb` : hddCap;
-          const swPorts = extra(row['Switch Ports'] ?? row.switch_ports);
-          if (swPorts) priceData.switch_ports = swPorts;
-          const swType = extra(row['Switch Type'] ?? row.switch_type);
-          if (swType) priceData.switch_type = swType;
+          seen.set(key, { row: rowNum, price: mapped.unit_price });
 
           await devicePricesApi.upsert(priceData);
           results.success++;
@@ -299,10 +238,10 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
           <AlertDescription className="space-y-2 mt-2">
             <p>Your Excel file should have the following columns:</p>
             <ul className="list-disc list-inside space-y-1 text-sm">
-              <li><strong>Category</strong>: Device category (e.g., mini_switch, camera)</li>
+              <li><strong>Category</strong>: Device category or product name (e.g., touch_light_switch, hard_disk_drive, bullet_camera_2mp)</li>
               <li><strong>Protocol</strong>: Communication protocol (zigbee, matter, wifi, wired, lan)</li>
               <li><strong>Gang</strong>: Switch gang count (1, 2, 3, 4) - for switches only</li>
-              <li><strong>Intercom Type</strong>: doorbell or indoor_station - for intercom only</li>
+              <li><strong>Intercom Type</strong>: variant of the product (doorbell, indoor_station, flat, concave, wall_mount, ceiling_mount, wire, coin ...) - optional</li>
               <li><strong>Unit Price</strong>: Price in EGP</li>
             </ul>
             <p className="text-sm mt-2">Download the template to see the exact format.</p>
@@ -315,6 +254,14 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
             <AlertTitle>Import Results</AlertTitle>
             <AlertDescription className="space-y-2 mt-2">
               <p>Successfully imported: <strong>{importResults.success}</strong> records</p>
+              {importResults.warnings.length > 0 && (
+                <div className="mt-2 max-h-40 overflow-y-auto">
+                  <p className="font-semibold mb-1">Warnings (duplicate configurations):</p>
+                  <ul className="list-disc list-inside space-y-1 text-sm">
+                    {importResults.warnings.map((w, index) => (<li key={index}>{w}</li>))}
+                  </ul>
+                </div>
+              )}
               {importResults.failed > 0 && (
                 <>
                   <p>Failed: <strong>{importResults.failed}</strong> records</p>
