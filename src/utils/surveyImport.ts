@@ -117,7 +117,7 @@ const RULES: Rule[] = [
   [/تاتش سويتش\s*(\d)|touch switch\s*(\d)/, (m, c) => { const g = m[1] ?? m[2]; return GANGS.includes(g) ? { category: 'touch_switch', protocol: c.protocol, gang: g as SwitchGang, strictProtocol: true } : null; }],
   [/ميني سويتش\s*(\d)|mini switch\s*(\d)/, (m, c) => { const g = m[1] ?? m[2]; return GANGS.includes(g) ? { category: 'mini_switch', protocol: c.protocol, gang: g as SwitchGang, strictProtocol: true } : null; }],
   [/ريليه|مديول تحكم|relay module/, (_m, c) => ({ category: 'mini_switch', protocol: c.protocol, gang: '1', strictProtocol: true, assumed: 'ريليه / مديول تحكم اتحسب ميني سويتش 1 خط' })],
-  [/سمارت شاتر|shutter switch/, one('smart_shutter_switch')],
+  [/سمارت شاتر|shutter switch/, (_m, c) => ({ category: 'smart_shutter_switch', protocol: c.protocol, gang: '2', strictProtocol: true, assumed: 'سمارت شاتر اتحسب 2 جانج (شتر/ستارة واحدة)' })],
   [/موتور ستاره|curtain motor/, one('curtain_motor')],
   [/موتور رول|roller shutter motor/, one('roller_blind_motor')],
   // sensors
