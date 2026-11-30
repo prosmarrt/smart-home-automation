@@ -26,7 +26,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { translate, translateCategory, translateProtocol } from '@/i18n/translations';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 
-import GoogleSheetsBackup from '@/components/backup/GoogleSheetsBackup';
 import { exportToPDF, exportBriefToPDF } from '@/utils/pdfExportLazy';
 import { exportQuotationToExcel, exportQuotationToCSV, exportQuotationToJSON } from '@/utils/quotationExport';
 import { comparePrices, type PriceChange } from '@/utils/priceComparison';
