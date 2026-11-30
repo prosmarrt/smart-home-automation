@@ -20,6 +20,7 @@ export interface PriceRecord {
   brand?: string;
   model?: string;
   device_name?: string;
+  isNew?: boolean; // not stored: the row created a brand-new product (custom_device template)
   unit_price: number;
   cost_price?: number;
 }
@@ -73,8 +74,9 @@ export interface RawPriceRow { category: unknown; protocol: unknown; gang: unkno
 
 /** Returns the record, or a string with the reason the row can't be used. */
 export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
-  const name = slug(r.category);
-  if (!name) return 'Category is empty';
+  const rawName = String(r.category ?? '').trim();
+  if (!rawName) return 'Category is empty';
+  const name = slug(rawName) || rawName.toLowerCase(); // Arabic names have no latin slug
   const price = Number.parseFloat(String(r.price));
   if (Number.isNaN(price) || price < 0) return 'Invalid unit price';
 
@@ -127,7 +129,11 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
   } else if (KNOWN_KEYS.has(name)) {
     rec.category = name;
   } else {
-    return `Unknown product "${String(r.category).trim()}" — not a known category or product name`;
+    // Not a known product: it becomes a NEW product (custom_device template). It then shows up in the price list and in
+    // every quotation under Devices > Custom (pick it from "saved templates").
+    rec.category = 'custom_device'; rec.isNew = true;
+    rec.device_name = rawName.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').replace(/\b([a-z])/g, (c) => c.toUpperCase());
+    variant = variant ? `${name}_${variant}` : name;
   }
 
   if (protocol) {

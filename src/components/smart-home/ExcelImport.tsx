@@ -140,6 +140,8 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
             continue;
           }
           const priceData: any = { ...mapped };
+          delete priceData.isNew;
+          if (mapped.isNew) results.warnings.push(`Row ${rowNum}: "${mapped.device_name}" is a new product - added to the price list as a Custom device. Add it to a quotation from Devices > Custom > saved templates.`);
 
           // two rows with the same configuration overwrite each other in the database: tell the user
           const key = configKey(mapped);
@@ -238,7 +240,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
           <AlertDescription className="space-y-2 mt-2">
             <p>Your Excel file should have the following columns:</p>
             <ul className="list-disc list-inside space-y-1 text-sm">
-              <li><strong>Category</strong>: Device category or product name (e.g., touch_light_switch, hard_disk_drive, bullet_camera_2mp)</li>
+              <li><strong>Category</strong>: Device category or product name (e.g., touch_light_switch, hard_disk_drive, bullet_camera_2mp). A name that does not exist yet is added as a new product.</li>
               <li><strong>Protocol</strong>: Communication protocol (zigbee, matter, wifi, wired, lan)</li>
               <li><strong>Gang</strong>: Switch gang count (1, 2, 3, 4) - for switches only</li>
               <li><strong>Intercom Type</strong>: variant of the product (doorbell, indoor_station, flat, concave, wall_mount, ceiling_mount, wire, coin ...) - optional</li>
@@ -256,7 +258,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
               <p>Successfully imported: <strong>{importResults.success}</strong> records</p>
               {importResults.warnings.length > 0 && (
                 <div className="mt-2 max-h-40 overflow-y-auto">
-                  <p className="font-semibold mb-1">Warnings (duplicate configurations):</p>
+                  <p className="font-semibold mb-1">Notes / warnings:</p>
                   <ul className="list-disc list-inside space-y-1 text-sm">
                     {importResults.warnings.map((w, index) => (<li key={index}>{w}</li>))}
                   </ul>
