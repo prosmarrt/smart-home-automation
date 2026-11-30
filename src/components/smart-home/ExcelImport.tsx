@@ -31,49 +31,17 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
   const { toast } = useToast();
 
   const downloadTemplate = () => {
+    // "Type" is a generic column: it is NOT tied to intercom. Use it for any product variant
+    // (lan / wireless, flat / concave, wall_mount / ceiling_mount, doorbell, ...). Leave empty when not needed.
     const templateData = [
-      {
-        Category: 'mini_switch',
-        Protocol: 'zigbee',
-        Gang: '1',
-        'Intercom Type': '',
-        'Unit Price': 150.00
-      },
-      {
-        Category: 'mini_switch',
-        Protocol: 'zigbee',
-        Gang: '2',
-        'Intercom Type': '',
-        'Unit Price': 200.00
-      },
-      {
-        Category: 'touch_switch',
-        Protocol: 'matter',
-        Gang: '1',
-        'Intercom Type': '',
-        'Unit Price': 180.00
-      },
-      {
-        Category: 'smart_plug',
-        Protocol: 'wifi',
-        Gang: '',
-        'Intercom Type': '',
-        'Unit Price': 120.00
-      },
-      {
-        Category: 'intercom',
-        Protocol: 'wired',
-        Gang: '',
-        'Intercom Type': 'doorbell',
-        'Unit Price': 500.00
-      },
-      {
-        Category: 'camera',
-        Protocol: 'wifi',
-        Gang: '',
-        'Intercom Type': '',
-        'Unit Price': 800.00
-      }
+      { Category: 'mini_light_switch', Protocol: 'zigbee', Gang: '1', Type: 'flat', 'Unit Price': 150.0 },
+      { Category: 'mini_light_switch', Protocol: 'zigbee', Gang: '1', Type: 'concave', 'Unit Price': 160.0 },
+      { Category: 'touch_light_switch', Protocol: 'matter', Gang: '2', Type: 'flat', 'Unit Price': 200.0 },
+      { Category: 'touch_light_switch', Protocol: 'matter', Gang: '2', Type: 'concave', 'Unit Price': 210.0 },
+      { Category: 'smart_plug_16_amp', Protocol: 'wifi', Gang: '', Type: '', 'Unit Price': 120.0 },
+      { Category: 'intercom', Protocol: 'lan', Gang: '', Type: 'lan', 'Unit Price': 500.0 },
+      { Category: 'intercom', Protocol: 'wifi', Gang: '', Type: 'wireless', 'Unit Price': 650.0 },
+      { Category: 'camera', Protocol: 'wifi', Gang: '', Type: '', 'Unit Price': 800.0 }
     ];
 
     const ws = XLSX.utils.json_to_sheet(templateData);
@@ -81,10 +49,10 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
     XLSX.utils.book_append_sheet(wb, ws, 'Pricing Template');
 
     ws['!cols'] = [
-      { wch: 20 },
+      { wch: 24 },
       { wch: 15 },
       { wch: 10 },
-      { wch: 15 },
+      { wch: 18 },
       { wch: 15 }
     ];
 
@@ -120,7 +88,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
       for (let i = 0; i < jsonData.length; i++) {
         const raw = jsonData[i];
         const rowNum = i + 2;
-        // header names are matched loosely (case / spaces), e.g. " Intercom Type"
+        // header names are matched loosely (case / spaces), e.g. " Type"
         const row: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(raw)) row[String(k).trim().toLowerCase().replace(/\s+/g, '_')] = v;
         if (row.category == null || String(row.category).trim() === '') continue; // empty line
@@ -130,7 +98,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
             category: row.category,
             protocol: row.protocol,
             gang: row.gang,
-            variant: row.intercom_type ?? row.variant ?? row.type,
+            variant: row.type ?? row.intercom_type ?? row.variant, // "Type" is the column name; old sheets with "Intercom Type" still work
             price: row.unit_price ?? row.price,
             cost: row.cost_price ?? row.cost,
           });
@@ -243,7 +211,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
               <li><strong>Category</strong>: Device category or product name (e.g., touch_light_switch, hard_disk_drive, bullet_camera_2mp). A name that does not exist yet is added as a new product.</li>
               <li><strong>Protocol</strong>: Communication protocol (zigbee, matter, wifi, wired, lan)</li>
               <li><strong>Gang</strong>: Switch gang count (1, 2, 3, 4) - for switches only</li>
-              <li><strong>Intercom Type</strong>: variant of the product (doorbell, indoor_station, flat, concave, wall_mount, ceiling_mount, wire, coin ...) - optional</li>
+              <li><strong>Type</strong>: the device type / variant for ANY product, not only intercom (lan, wireless, flat, concave, wall_mount, ceiling_mount, doorbell ...) - optional</li>
               <li><strong>Unit Price</strong>: Price in EGP</li>
             </ul>
             <p className="text-sm mt-2">Download the template to see the exact format.</p>

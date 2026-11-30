@@ -108,7 +108,7 @@ export function exportDevicesToExcel({
       if (device.memory_card_capacity) details += ` ${device.memory_card_capacity.toUpperCase()}`;
       if (device.cable_length) details += ` ${device.cable_length}m`;
       if (device.intercom_type) {
-        details += ` - ${device.intercom_type === 'doorbell' ? 'Doorbell' : 'Indoor Station'}`;
+        details += ` - ${device.intercom_type === 'doorbell' ? 'Doorbell' : device.intercom_type === 'indoor_station' ? 'Indoor Station' : String(device.intercom_type).replace(/[_-]+/g, ' ')}`;
       }
     }
     

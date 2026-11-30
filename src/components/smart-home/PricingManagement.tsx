@@ -7,9 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { devicePricesApi, isAdmin, quotationsApi } from '@/db/api';
-import { Save, Trash2, Edit, X, FileSpreadsheet, History, CheckCircle, Printer, RefreshCw, TestTube, Database, TrendingUp, AlertTriangle } from 'lucide-react';
+import { Save, Trash2, Edit, X, FileSpreadsheet, History, CheckCircle, Printer, RefreshCw, TestTube, Database, TrendingUp, AlertTriangle, Gauge } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import ExcelImport from './ExcelImport';
+import DatabaseUsageDialog, { type DatabaseUsageView } from './DatabaseUsageDialog';
 import CategoryLabelCustomizer from './CategoryLabelCustomizer';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 
@@ -48,6 +49,11 @@ const requiresNetworkSwitchFields = (cat: DeviceCategory) => {
   return cat === 'network_switch';
 };
 
+const formatTypeLabel = (t: string) =>
+  t === 'doorbell' ? 'Doorbell'
+  : t === 'indoor_station' ? 'Indoor Station'
+  : t.replace(/[_-]+/g, ' ').replace(/\b([a-z])/g, (c) => c.toUpperCase());
+
 export default function PricingManagement() {
   const navigate = useNavigate();
   const [prices, setPrices] = useState<DevicePrice[]>([]);
@@ -76,6 +82,7 @@ export default function PricingManagement() {
   const [showExcelImport, setShowExcelImport] = useState(false);
   const [showCategoryCustomizer, setShowCategoryCustomizer] = useState(false);
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const [usageView, setUsageView] = useState<DatabaseUsageView | null>(null);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -392,7 +399,7 @@ export default function PricingManagement() {
     let label = categoryLabels[price.category] || price.category;
     if (price.gang) label += ` ${price.gang} Gang`;
     if (price.intercom_type) {
-      label += ` - ${price.intercom_type === 'doorbell' ? 'Doorbell' : 'Indoor Station'}`;
+      label += ` - ${formatTypeLabel(price.intercom_type)}`;
     }
     if (price.camera_resolution) {
       label += ` ${price.camera_resolution.toUpperCase()}`;
@@ -549,6 +556,20 @@ export default function PricingManagement() {
                 >
                   <Database className="w-4 h-4 mr-2" />
                   Database Health
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setUsageView('usage')}
+                >
+                  <Database className="w-4 h-4 mr-2" />
+                  Database Usage
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setUsageView('limit')}
+                >
+                  <Gauge className="w-4 h-4 mr-2" />
+                  Remaining Limit
                 </Button>
               </div>
             )}
@@ -1030,6 +1051,12 @@ export default function PricingManagement() {
       <CategoryLabelCustomizer 
         open={showCategoryCustomizer} 
         onOpenChange={setShowCategoryCustomizer} 
+      />
+
+      <DatabaseUsageDialog
+        open={usageView !== null}
+        view={usageView ?? 'usage'}
+        onOpenChange={(o) => { if (!o) setUsageView(null); }}
       />
     </div>
   );
