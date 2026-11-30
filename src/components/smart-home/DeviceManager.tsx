@@ -19,6 +19,7 @@ import CustomDevicesSection from './device-sections/CustomDevicesSection';
 import CentralControlSection from './device-sections/CentralControlSection';
 import ShadingSection from './device-sections/ShadingSection';
 import AddNewDeviceTab from './AddNewDeviceTab';
+import SectionProducts from './device-sections/SectionProducts';
 
 interface DeviceManagerProps {
   rooms: Room[];
@@ -259,6 +260,18 @@ export default function DeviceManager({ rooms, devices, onDevicesChange, isEditM
             />
           </TabsContent>
         </Tabs>
+
+        {/* products from the price sheet that were given a Section: listed under the tab they belong to */}
+        {activeTab !== 'add-new' && activeTab !== 'custom' && (
+          <SectionProducts
+            section={activeTab}
+            rooms={rooms}
+            devices={devices}
+            onDevicesChange={onDevicesChange}
+            isEditMode={isEditMode}
+            refreshKey={refreshKey}
+          />
+        )}
       </CardContent>
     </Card>
   );

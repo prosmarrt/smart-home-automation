@@ -8,7 +8,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
-import type { Device, Room, Protocol, DevicePrice, SwitchGang } from '@/types/types';
+import type { Device, Room, Protocol, DevicePrice, SwitchGang, IntercomType } from '@/types/types';
+import { typeOf } from '@/utils/priceSheetMap';
+import { typeLabel } from '@/hooks/useDeviceTypes';
 
 interface CustomDevicesSectionProps {
   defaultProtocol?: Protocol;
@@ -29,6 +31,8 @@ export default function CustomDevicesSection({ rooms, devices, onDevicesChange, 
   const [unitPrice, setUnitPrice] = useState(0);
   const [savedTemplates, setSavedTemplates] = useState<DevicePrice[]>([]);
   const [selectedTemplate, setSelectedTemplate] = useState<string>('');
+  const [selectedProduct, setSelectedProduct] = useState<string>(''); // product name (lower case) picked from the price list
+  const [customType, setCustomType] = useState('');
   const { toast } = useToast();
 
   const customDevices = devices.filter(d => d.category === 'custom_device');
@@ -47,6 +51,38 @@ export default function CustomDevicesSection({ rooms, devices, onDevicesChange, 
     }
   };
 
+  const normType = (t: string) => t.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  const nameKey = (n?: string | null) => String(n ?? '').trim().toLowerCase();
+
+  // one entry per product name; the types / protocols / gangs of that product come from the price list
+  const products = Array.from(
+    new Map(savedTemplates.map((t) => [nameKey(t.device_name), t.device_name || 'Unnamed Device'])).entries()
+  ).sort((a, b) => a[1].localeCompare(b[1]));
+  const variants = savedTemplates.filter((t) => nameKey(t.device_name) === selectedProduct);
+  const variantLabel = (t: DevicePrice) => {
+    const parts = [
+      typeOf(t) ? typeLabel(typeOf(t)) : 'Standard',
+      t.gang ? `${t.gang} Gang` : '',
+      t.protocol ? t.protocol.toUpperCase() : '',
+    ].filter(Boolean);
+    return `${parts.join(' · ')} - ${t.unit_price} EGP`;
+  };
+
+  const handleProductSelect = (key: string) => {
+    setSelectedProduct(key);
+    const list = savedTemplates.filter((t) => nameKey(t.device_name) === key);
+    if (list.length === 1) handleTemplateSelect(list[0].id);
+    else {
+      setSelectedTemplate('');
+      setCustomName(list[0]?.device_name || '');
+      setCustomDescription('');
+      setCustomType('');
+      setProtocol('');
+      setGang('');
+      setUnitPrice(0);
+    }
+  };
+
   const handleTemplateSelect = (templateId: string) => {
     setSelectedTemplate(templateId);
     const template = savedTemplates.find(t => t.id === templateId);
@@ -56,6 +92,8 @@ export default function CustomDevicesSection({ rooms, devices, onDevicesChange, 
       setProtocol(template.protocol || '');
       setGang(template.gang || '');
       setUnitPrice(template.unit_price || 0);
+      setCustomType(typeOf(template));
+      setSelectedProduct(nameKey(template.device_name));
     }
   };
 
@@ -79,6 +117,7 @@ export default function CustomDevicesSection({ rooms, devices, onDevicesChange, 
         unit_price: Number(unitPrice),
         vat_rate: 0,
         custom_name: customName.trim(),
+        ...(normType(customType) ? { intercom_type: normType(customType) as IntercomType } : {}),
         ...(customDescription.trim() ? { custom_description: customDescription.trim() } : {})
       };
 
@@ -97,6 +136,24 @@ export default function CustomDevicesSection({ rooms, devices, onDevicesChange, 
       }
 
       onDevicesChange([...devices, newDevice]);
+
+      // the device (name, type, price) is also saved in the price list, so it can be picked again later
+      let addedToList = false;
+      try {
+        const r = await devicePricesApi.addCustomIfMissing({
+          device_name: customName.trim(),
+          protocol: protocol || null,
+          gang: gang || null,
+          intercom_type: normType(customType) || null,
+          unit_price: Number(unitPrice),
+          description: customDescription.trim() || null,
+        });
+        addedToList = r === 'added';
+        if (addedToList) loadCustomDeviceTemplates();
+      } catch (listError) {
+        console.error('Could not add the custom device to the price list:', listError);
+      }
+
       setRoomId('unassigned');
       setCustomName('');
       setCustomDescription('');
@@ -105,10 +162,12 @@ export default function CustomDevicesSection({ rooms, devices, onDevicesChange, 
       setQuantity(1);
       setUnitPrice(0);
       setSelectedTemplate('');
+      setSelectedProduct('');
+      setCustomType('');
 
       toast({
         title: 'Success',
-        description: 'Custom device added successfully.'
+        description: addedToList ? 'Custom device added and saved to the price list.' : 'Custom device added successfully.'
       });
     } catch (error) {
       console.error('Error adding custom device:', error);
@@ -267,34 +326,41 @@ export default function CustomDevicesSection({ rooms, devices, onDevicesChange, 
           <CardDescription>Add other customized devices not listed in standard categories</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Template Selector */}
+          {/* Products from the price list: pick the product, then its type */}
           {savedTemplates.length > 0 && (
-            <div className="p-4 bg-muted/50 rounded-lg border border-border">
-              <Label className="text-sm font-medium mb-2 block">Load from Saved Templates</Label>
-              <div className="flex gap-2">
-                <Select value={selectedTemplate} onValueChange={handleTemplateSelect}>
+            <div className="p-4 bg-muted/50 rounded-lg border border-border space-y-3">
+              <Label className="text-sm font-medium block">Load from the price list</Label>
+              <div className="flex flex-col gap-2 md:flex-row">
+                <Select value={selectedProduct} onValueChange={handleProductSelect}>
                   <SelectTrigger className="flex-1">
-                    <SelectValue placeholder="Select a saved device template..." />
+                    <SelectValue placeholder="Select a product..." />
                   </SelectTrigger>
                   <SelectContent>
-                    {savedTemplates.map(template => {
-                      let displayName = template.device_name || 'Unnamed Device';
-                      if (template.gang) displayName += ` ${template.gang}G`;
-                      if (template.protocol) displayName += ` [${template.protocol.toUpperCase()}]`;
-                      return (
-                        <SelectItem key={template.id} value={template.id}>
-                          {displayName} - {template.unit_price} EGP
-                        </SelectItem>
-                      );
-                    })}
+                    {products.map(([key, name]) => (
+                      <SelectItem key={key} value={key}>{name}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
-                <Button 
-                  variant="outline" 
+                {variants.length > 1 && (
+                  <Select value={selectedTemplate} onValueChange={handleTemplateSelect}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select type..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {variants.map((t) => (
+                        <SelectItem key={t.id} value={t.id}>{variantLabel(t)}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                <Button
+                  variant="outline"
                   onClick={() => {
                     setSelectedTemplate('');
+                    setSelectedProduct('');
                     setCustomName('');
                     setCustomDescription('');
+                    setCustomType('');
                     setProtocol('');
                     setGang('');
                     setUnitPrice(0);
@@ -303,8 +369,8 @@ export default function CustomDevicesSection({ rooms, devices, onDevicesChange, 
                   Clear
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground mt-2">
-                Select a template to auto-fill device details, or enter manually below
+              <p className="text-xs text-muted-foreground">
+                Pick a product from the price list to fill in its details, or enter a new device below. A new device is saved to the price list automatically.
               </p>
             </div>
           )}
@@ -377,6 +443,21 @@ export default function CustomDevicesSection({ rooms, devices, onDevicesChange, 
                   <SelectItem value="8">8 Gang</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Type (Optional)</Label>
+              <Input
+                list="custom-device-types"
+                placeholder="e.g. lan, wireless, flat"
+                value={customType}
+                onChange={(e) => setCustomType(e.target.value)}
+              />
+              <datalist id="custom-device-types">
+                {Array.from(new Set(savedTemplates.map((t) => typeOf(t)).filter(Boolean))).map((t) => (
+                  <option key={t} value={t} />
+                ))}
+              </datalist>
             </div>
 
             <div className="space-y-2">

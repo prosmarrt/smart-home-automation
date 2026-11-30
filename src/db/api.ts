@@ -347,6 +347,8 @@ export const devicePricesApi = {
         ['intercom_type', price.intercom_type], ['switch_type', price.switch_type], ['switch_ports', price.switch_ports],
       ];
       let q = supabase.from('device_prices').select('*').eq('category', price.category);
+      // custom devices share one category: the name tells them apart (else a new custom device overwrote another one)
+      if (price.category === 'custom_device' && price.device_name) q = q.eq('device_name', price.device_name);
       for (const [col, v] of cols) q = v == null || v === '' ? q.is(col, null) : q.eq(col, v as string);
       const { data: found } = await q.order('updated_at', { ascending: false }).limit(1);
       const existing = found?.[0] ?? null;
@@ -446,6 +448,48 @@ export const devicePricesApi = {
     }
     
     return data;
+  },
+
+  /** Change a few columns of one price row (used to fix misfiled rows when cleaning the price list). */
+  async patch(id: string, patch: Record<string, unknown>): Promise<void> {
+    const { error } = await supabase.from('device_prices').update(patch).eq('id', id);
+    if (error) throw error;
+  },
+
+  /**
+   * A custom device added inside a quotation also goes to the price list (name, type, price) so it can be picked
+   * again later. If it is already there it is left alone: the price typed in a quotation does not change the list.
+   */
+  async addCustomIfMissing(p: {
+    device_name: string; protocol?: Protocol | null; gang?: SwitchGang | null; intercom_type?: string | null;
+    unit_price: number; description?: string | null;
+  }): Promise<'added' | 'exists'> {
+    const lc = (v: unknown) => String(v ?? '').trim().toLowerCase();
+    const { data, error } = await supabase
+      .from('device_prices')
+      .select('*')
+      .eq('category', 'custom_device')
+      .not('device_name', 'is', null);
+    if (error) throw error;
+    const exists = (data ?? []).some((r: any) => {
+      const n = lc(r.device_name).replace(/[^a-z0-9]+/g, '_');
+      let t = lc(r.intercom_type);
+      if (t === n) t = '';
+      else if (t.startsWith(`${n}_`)) t = t.slice(n.length + 1);
+      return lc(r.device_name) === lc(p.device_name) && lc(r.protocol) === lc(p.protocol) && lc(r.gang) === lc(p.gang) && t === lc(p.intercom_type);
+    });
+    if (exists) return 'exists';
+    await this.upsert({
+      id: '',
+      category: 'custom_device',
+      device_name: p.device_name,
+      protocol: p.protocol ?? undefined,
+      gang: p.gang ?? undefined,
+      intercom_type: (p.intercom_type || undefined) as IntercomType | undefined,
+      description: p.description || undefined,
+      unit_price: p.unit_price,
+    } as any);
+    return 'added';
   },
 
   async delete(id: string): Promise<void> {

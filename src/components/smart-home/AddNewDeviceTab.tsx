@@ -36,8 +36,8 @@ export default function AddNewDeviceTab({ rooms, devices, onDevicesChange, onDev
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const categories: { value: DeviceCategory; label: string }[] = [
-    { value: 'mini_switch', label: 'Mini Switch' },
-    { value: 'touch_switch', label: 'Touch Switch' },
+    { value: 'mini_switch', label: 'Mini Light Switch' },
+    { value: 'touch_switch', label: 'Touch Light Switch' },
     { value: 'shutter_switch', label: 'Shutter Switch' },
     { value: 'smart_plug', label: 'Smart Plug' },
     { value: 'ir_remote', label: 'IR Remote' },

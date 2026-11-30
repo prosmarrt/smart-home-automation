@@ -44,9 +44,9 @@ export default function SwitchPricingOptions({ devices, onDevicesChange, isEditM
   if (switches.length === 0) return null;
 
   const opts: { key: OptKey; label: string; category: string; protocol: Protocol }[] = [
-    { key: 'touch', label: `Touch Switch (${touchProtocol.toUpperCase()})`, category: 'touch_switch', protocol: touchProtocol },
-    { key: 'mini_wifi', label: 'Mini Switch — Wi-Fi', category: 'mini_switch', protocol: 'wifi' },
-    { key: 'mini_zigbee', label: 'Mini Switch — Zigbee', category: 'mini_switch', protocol: 'zigbee' },
+    { key: 'touch', label: `Touch Light Switch (${touchProtocol.toUpperCase()})`, category: 'touch_switch', protocol: touchProtocol },
+    { key: 'mini_wifi', label: 'Mini Light Switch — Wi-Fi', category: 'mini_switch', protocol: 'wifi' },
+    { key: 'mini_zigbee', label: 'Mini Light Switch — Zigbee', category: 'mini_switch', protocol: 'zigbee' },
   ];
 
   const gangLabel = (d: Device) => `${d.gang ?? '1'} Gang`;

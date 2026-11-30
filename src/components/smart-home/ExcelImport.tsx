@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast';
 import { devicePricesApi, quotationsApi } from '@/db/api';
 import * as XLSX from 'xlsx';
-import { mapPriceRow, configKey } from '@/utils/priceSheetMap';
+import { mapPriceRow, dedupeKey, misfiledPatch, productLabel } from '@/utils/priceSheetMap';
 import type { DevicePrice, Quotation } from '@/types/types';
 
 interface ExcelImportProps {
@@ -28,9 +28,17 @@ interface PlanItem {
 
 type Scope = 'list' | 'all' | 'one';
 
+/** Housekeeping found in the EXISTING price list: duplicate rows to delete, misfiled rows to move to the right product. */
+interface Cleanup {
+  remove: { id: string; label: string }[];
+  fix: { id: string; label: string; patch: Record<string, string | null> }[];
+}
+
 interface ImportResults {
   added: number;
   updated: number;
+  removed: number;
+  fixed: number;
   skipped: number;
   failed: number;
   errors: string[];
@@ -38,10 +46,6 @@ interface ImportResults {
 }
 
 const norm = (v: unknown) => String(v ?? '').trim().toLowerCase();
-const existingKey = (p: Record<string, unknown>) =>
-  [p.category, p.protocol, p.gang, p.intercom_type, p.camera_resolution, p.camera_type, p.nvr_channels, p.hdd_capacity, p.switch_ports, p.switch_type]
-    .map(norm)
-    .join('|');
 const sameMoney = (a: number, b: number) => Math.abs(Number(a) - Number(b)) < 0.005;
 const fmtMoney = (n: number) => Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
@@ -50,6 +54,8 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
   const [applying, setApplying] = useState(false);
   const [importResults, setImportResults] = useState<ImportResults | null>(null);
   const [plan, setPlan] = useState<PlanItem[] | null>(null);
+  const [cleanup, setCleanup] = useState<Cleanup>({ remove: [], fix: [] });
+  const [doCleanup, setDoCleanup] = useState(true);
   const [planErrors, setPlanErrors] = useState<string[]>([]);
   const [planWarnings, setPlanWarnings] = useState<string[]>([]);
   const [scope, setScope] = useState<Scope>('list');
@@ -68,7 +74,9 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
       { Category: 'smart_plug_16_amp', Protocol: 'wifi', Gang: '', Type: '', 'Unit Price': 120.0 },
       { Category: 'intercom', Protocol: 'lan', Gang: '', Type: 'lan', 'Unit Price': 500.0 },
       { Category: 'intercom', Protocol: 'wifi', Gang: '', Type: 'wireless', 'Unit Price': 650.0 },
-      { Category: 'camera', Protocol: 'wifi', Gang: '', Type: '', 'Unit Price': 800.0 }
+      { Category: 'camera', Protocol: 'wifi', Gang: '', Type: '', 'Unit Price': 800.0 },
+      // a product the app does not know yet: "Section" says in which quotation tab it is listed
+      { Category: 'Video Doorbell Pro', Protocol: 'wifi', Gang: '', Type: 'wireless', 'Unit Price': 1200.0, Section: 'access-control' }
     ];
 
     const ws = XLSX.utils.json_to_sheet(templateData);
@@ -80,7 +88,8 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
       { wch: 15 },
       { wch: 10 },
       { wch: 18 },
-      { wch: 15 }
+      { wch: 15 },
+      { wch: 18 }
     ];
 
     XLSX.writeFile(wb, 'Smart_Home_Pricing_Template.xlsx');
@@ -105,19 +114,33 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
       const worksheet = workbook.Sheets[workbook.SheetNames[0]];
       const jsonData = XLSX.utils.sheet_to_json(worksheet) as any[];
 
-      // the current price list, indexed so every row is matched against what already exists (no duplicates)
+      // the current price list. First it is cleaned in memory: misfiled rows ("Touch Switch 1G" saved as a custom
+      // device) are moved to their real product, then rows with the same configuration are collapsed to the newest one.
       const existing: DevicePrice[] = await devicePricesApi.getAll();
-      const byKey = new Map<string, DevicePrice[]>();
-      const customByName = new Map<string, DevicePrice[]>();
-      for (const e of existing) {
-        const k = existingKey(e as unknown as Record<string, unknown>);
-        byKey.set(k, [...(byKey.get(k) ?? []), e]);
-        if (e.category === 'custom_device' && e.device_name) {
-          const n = norm(e.device_name);
-          customByName.set(n, [...(customByName.get(n) ?? []), e]);
-        }
+      const labelOf = (r: Record<string, any>) =>
+        [r.device_name || productLabel(String(r.category)), r.protocol, r.gang ? `${r.gang} gang` : '', r.intercom_type].filter(Boolean).join(' / ');
+      const fix: Cleanup['fix'] = [];
+      const effective = existing.map((r) => {
+        const patch = misfiledPatch(r as any);
+        if (!patch) return r;
+        fix.push({ id: r.id, label: labelOf(r), patch });
+        return { ...r, ...patch } as unknown as DevicePrice;
+      });
+      const groups = new Map<string, DevicePrice[]>();
+      for (const e of effective) {
+        const k = dedupeKey(e as unknown as Record<string, unknown>);
+        groups.set(k, [...(groups.get(k) ?? []), e]);
       }
-      const newest = (rows: DevicePrice[]) => [...rows].sort((x, y) => String(y.updated_at).localeCompare(String(x.updated_at)))[0];
+      const byKey = new Map<string, DevicePrice>(); // the row that stays for each configuration
+      const remove: Cleanup['remove'] = [];
+      for (const [k, rows] of groups) {
+        const sorted = [...rows].sort((x, y) => String(y.updated_at).localeCompare(String(x.updated_at)));
+        byKey.set(k, sorted[0]);
+        for (const dup of sorted.slice(1)) remove.push({ id: dup.id, label: labelOf(dup as unknown as Record<string, any>) });
+      }
+      const removedIds = new Set(remove.map((x) => x.id));
+      setCleanup({ remove, fix: fix.filter((f) => !removedIds.has(f.id)) });
+      setDoCleanup(true);
 
       const errors: string[] = [];
       const warnings: string[] = [];
@@ -139,6 +162,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
           variant: row.type ?? row.intercom_type ?? row.variant, // "Type" is the column name; old sheets with "Intercom Type" still work
           price: row.unit_price ?? row.price,
           cost: row.cost_price ?? row.cost,
+          section: row.section,
         });
         if (typeof mapped === 'string') {
           errors.push(`Row ${rowNum}: ${mapped}`);
@@ -147,20 +171,15 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
         const priceData: any = { ...mapped };
         delete priceData.isNew;
 
-        const key = configKey(mapped);
+        const key = dedupeKey(mapped as unknown as Record<string, unknown>);
         const prev = seen.get(key);
         if (prev) {
           warnings.push(`Rows ${prev.row} and ${rowNum} have the same configuration (${mapped.category}${mapped.protocol ? ' / ' + mapped.protocol : ''}${mapped.gang ? ' / ' + mapped.gang + ' gang' : ''}): ${prev.price} vs ${mapped.unit_price}. Only ${mapped.unit_price} is used. Give them a different Protocol / Gang / Type if both are needed.`);
         }
         seen.set(key, { row: rowNum, price: mapped.unit_price });
 
-        // match against the existing list: same configuration (ignoring case), or - for custom products - the same name
-        let matches = byKey.get(existingKey(priceData)) ?? [];
-        if (matches.length === 0 && priceData.category === 'custom_device' && priceData.device_name) {
-          matches = (customByName.get(norm(priceData.device_name)) ?? []).filter(
-            (m) => !m.intercom_type || norm(m.intercom_type) === norm(priceData.intercom_type)
-          );
-        }
+        // match against the cleaned list: same configuration (ignoring case) = the same row, never a new one
+        const cur = byKey.get(dedupeKey(priceData));
         const label = [
           mapped.device_name || String(row.category).trim(),
           mapped.protocol,
@@ -170,13 +189,12 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
         if (mapped.isNew) warnings.push(`Row ${rowNum}: "${mapped.device_name}" is a new product - it is added to the price list as a Custom device. Add it to a quotation from Devices > Custom > saved templates.`);
 
         let item: PlanItem;
-        if (matches.length === 0) {
+        if (!cur) {
           item = { rowNum, label, record: priceData, newPrice: mapped.unit_price, kind: 'new' };
         } else {
-          const cur = newest(matches);
-          if (matches.length > 1) warnings.push(`"${label}" already exists ${matches.length} times in the price list (old duplicates). The newest one is used.`);
           const priceSame = sameMoney(cur.unit_price, mapped.unit_price);
-          const costSame = mapped.cost_price == null || sameMoney(Number(cur.cost_price ?? 0), mapped.cost_price);
+          const costSame = (mapped.cost_price == null || sameMoney(Number(cur.cost_price ?? 0), mapped.cost_price))
+            && (mapped.section == null || mapped.section === cur.section); // a new Section also counts as a change
           const kind: PlanItem['kind'] = !priceSame
             ? (mapped.unit_price > Number(cur.unit_price) ? 'increase' : 'decrease')
             : costSame ? 'unchanged' : 'cost';
@@ -219,10 +237,22 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
     if (!plan) return;
     setApplying(true);
     const results: ImportResults = {
-      added: 0, updated: 0, skipped: plan.filter((x) => x.kind === 'unchanged').length,
+      added: 0, updated: 0, removed: 0, fixed: 0, skipped: plan.filter((x) => x.kind === 'unchanged').length,
       failed: planErrors.length, errors: [...planErrors], warnings: [...planWarnings],
     };
     let priceChanged = false;
+
+    // clean the price list first: move misfiled rows, then delete the duplicates (the newest row of each product stays)
+    if (doCleanup) {
+      for (const f of cleanup.fix) {
+        try { await devicePricesApi.patch(f.id, f.patch); results.fixed++; }
+        catch (error) { results.errors.push(`Could not fix "${f.label}": ${error instanceof Error ? error.message : 'Unknown error'}`); results.failed++; }
+      }
+      for (const d of cleanup.remove) {
+        try { await devicePricesApi.delete(d.id); results.removed++; }
+        catch (error) { results.errors.push(`Could not remove duplicate "${d.label}": ${error instanceof Error ? error.message : 'Unknown error'}`); results.failed++; }
+      }
+    }
 
     for (const item of plan) {
       if (item.kind === 'unchanged') continue;
@@ -255,8 +285,8 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
     setPlan(null);
     setApplying(false);
 
-    if (results.added + results.updated > 0) {
-      toast({ title: 'Import Complete', description: `${results.added} added, ${results.updated} updated, ${results.skipped} unchanged (skipped).` });
+    if (results.added + results.updated + results.removed + results.fixed > 0) {
+      toast({ title: 'Import Complete', description: `${results.added} added, ${results.updated} updated, ${results.removed} duplicates removed, ${results.skipped} unchanged.` });
       onImportComplete();
     } else if (results.failed === 0) {
       toast({ title: 'Nothing to import', description: 'Every row is already in the price list with the same price.' });
@@ -268,7 +298,8 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
 
   const count = (k: PlanItem['kind']) => plan?.filter((x) => x.kind === k).length ?? 0;
   const priceChanges = plan?.filter((x) => x.kind === 'increase' || x.kind === 'decrease') ?? [];
-  const nothingToDo = plan ? plan.every((x) => x.kind === 'unchanged') : false;
+  const hasCleanup = cleanup.remove.length + cleanup.fix.length > 0;
+  const nothingToDo = plan ? plan.every((x) => x.kind === 'unchanged') && !hasCleanup : false;
   const needsQuotation = scope === 'one' && !quotationId && priceChanges.length > 0;
 
   return (
@@ -327,6 +358,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
               <li><strong>Gang</strong>: Switch gang count (1, 2, 3, 4) - for switches only</li>
               <li><strong>Type</strong>: the device type / variant for ANY product, not only intercom (lan, wireless, flat, concave, wall_mount, ceiling_mount, doorbell ...) - optional</li>
               <li><strong>Unit Price</strong>: Price in EGP</li>
+              <li><strong>Section</strong> (optional, new products only): the quotation tab where the product appears - switches, shading, smart-plugs, ir-remotes, sensors, valves, access-control, cctv-security, central-control, hubs, networking, cables or custom. Empty = custom.</li>
             </ul>
             <p className="text-sm mt-2">Download the template to see the exact format.</p>
           </AlertDescription>
@@ -338,7 +370,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
             <AlertTitle>Import Results</AlertTitle>
             <AlertDescription className="space-y-2 mt-2">
               <p>
-                Added: <strong>{importResults.added}</strong> · Updated: <strong>{importResults.updated}</strong> · Unchanged (skipped): <strong>{importResults.skipped}</strong>
+                Added: <strong>{importResults.added}</strong> · Updated: <strong>{importResults.updated}</strong> · Duplicates removed: <strong>{importResults.removed}</strong> · Fixed: <strong>{importResults.fixed}</strong> · Unchanged (skipped): <strong>{importResults.skipped}</strong>
               </p>
               {importResults.warnings.length > 0 && (
                 <div className="mt-2 max-h-40 overflow-y-auto">
@@ -382,6 +414,24 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
             <div className="rounded-md border p-2"><div className="text-lg font-semibold">{count('unchanged')}</div>Unchanged</div>
             <div className="rounded-md border p-2"><div className="text-lg font-semibold">{planErrors.length}</div>Errors</div>
           </div>
+
+          {hasCleanup && (
+            <div className="space-y-2 rounded-md border border-amber-500/60 p-3 text-sm">
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input type="checkbox" className="mt-1" checked={doCleanup} onChange={(e) => setDoCleanup(e.target.checked)} />
+                <span>
+                  <strong>Clean the price list</strong>
+                  {cleanup.remove.length > 0 && <> - delete <strong>{cleanup.remove.length}</strong> duplicate row(s) (the newest row of each product stays)</>}
+                  {cleanup.remove.length > 0 && cleanup.fix.length > 0 && ','}
+                  {cleanup.fix.length > 0 && <> move <strong>{cleanup.fix.length}</strong> misfiled row(s) to the right product</>}
+                </span>
+              </label>
+              <div className="max-h-28 overflow-y-auto text-xs text-muted-foreground space-y-0.5">
+                {cleanup.remove.map((d) => (<p key={d.id}>Delete duplicate: {d.label}</p>))}
+                {cleanup.fix.map((f) => (<p key={f.id}>Fix: {f.label} → {productLabel(String(f.patch.category))}{f.patch.gang ? ` / ${f.patch.gang} gang` : ''}</p>))}
+              </div>
+            </div>
+          )}
 
           {priceChanges.length > 0 && (
             <div className="max-h-48 overflow-y-auto rounded-md border divide-y text-sm">

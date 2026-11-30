@@ -20,6 +20,7 @@ export interface PriceRecord {
   brand?: string;
   model?: string;
   device_name?: string;
+  section?: string; // quotation tab the product is listed in (new products only)
   isNew?: boolean; // not stored: the row created a brand-new product (custom_device template)
   unit_price: number;
   cost_price?: number;
@@ -70,13 +71,45 @@ const KNOWN_KEYS = new Set([
   'custom_device', 'door_sensor',
 ]);
 
-export interface RawPriceRow { category: unknown; protocol: unknown; gang: unknown; variant: unknown; price: unknown; cost: unknown }
+export interface RawPriceRow { category: unknown; protocol: unknown; gang: unknown; variant: unknown; price: unknown; cost: unknown; section?: unknown }
+
+/** Tabs of the quotation Device Management screen a new product can be listed in. */
+export const SECTION_KEYS = [
+  'switches', 'shading', 'smart-plugs', 'ir-remotes', 'sensors', 'valves', 'access-control',
+  'cctv-security', 'central-control', 'hubs', 'networking', 'cables', 'custom',
+] as const;
+const SECTION_ALIASES: Record<string, (typeof SECTION_KEYS)[number]> = {
+  switch: 'switches', light: 'switches', lights: 'switches', lighting: 'switches', light_switches: 'switches',
+  shading: 'shading', curtain: 'shading', curtains: 'shading', blinds: 'shading', shutter: 'shading',
+  plug: 'smart-plugs', plugs: 'smart-plugs', smart_plug: 'smart-plugs', smart_plugs: 'smart-plugs',
+  ir: 'ir-remotes', ir_remote: 'ir-remotes', ir_remotes: 'ir-remotes',
+  sensor: 'sensors', sensors: 'sensors', valve: 'valves', valves: 'valves',
+  access: 'access-control', access_control: 'access-control', intercom: 'access-control', lock: 'access-control', locks: 'access-control',
+  cctv: 'cctv-security', security: 'cctv-security', cctv_security: 'cctv-security', camera: 'cctv-security', cameras: 'cctv-security',
+  central: 'central-control', central_control: 'central-control', control: 'central-control',
+  hub: 'hubs', hubs: 'hubs', network: 'networking', networking: 'networking', cable: 'cables', cables: 'cables',
+  custom: 'custom', other: 'custom', others: 'custom',
+};
+/** "Access Control" / "access_control" / "intercom" -> 'access-control'. Unknown text -> 'custom'. Empty -> undefined. */
+export function normalizeSection(v: unknown): string | undefined {
+  const t = slug(v);
+  if (!t) return undefined;
+  if ((SECTION_KEYS as readonly string[]).includes(t.replace(/_/g, '-'))) return t.replace(/_/g, '-');
+  return SECTION_ALIASES[t] ?? 'custom';
+}
+
+/** Name shown to the user for a built-in category (the app calls the switches "Light" switches). */
+export function productLabel(category: string): string {
+  if (category === 'touch_switch') return 'Touch Light Switch';
+  if (category === 'mini_switch') return 'Mini Light Switch';
+  return category.replace(/_/g, ' ').replace(/\b([a-z])/g, (c) => c.toUpperCase());
+}
 
 /** Returns the record, or a string with the reason the row can't be used. */
 export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
   const rawName = String(r.category ?? '').trim();
   if (!rawName) return 'Category is empty';
-  const name = slug(rawName) || rawName.toLowerCase(); // Arabic names have no latin slug
+  let name = slug(rawName) || rawName.toLowerCase(); // Arabic names have no latin slug
   const price = Number.parseFloat(String(r.price));
   if (Number.isNaN(price) || price < 0) return 'Invalid unit price';
 
@@ -87,6 +120,14 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
   const rec: PriceRecord = { category: name, unit_price: price };
   const cost = Number.parseFloat(String(r.cost));
   if (!Number.isNaN(cost) && cost >= 0) rec.cost_price = cost;
+
+  // "Touch Switch 1G" / "mini_switch_2_gang": the gang belongs in the Gang column, it is not part of the product name
+  const gm = name.match(/^(.+?)_?(\d)_?(?:g|gang)$/);
+  if (gm && (SIMPLE[gm[1]] || KNOWN_KEYS.has(gm[1]))) {
+    name = gm[1];
+    rec.category = name;
+    gang = gang ?? gm[2];
+  }
 
   let m: RegExpMatchArray | null;
   if ((m = name.match(/^bullet_camera_(\d)mp$/))) {
@@ -136,6 +177,8 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
     variant = variant ? `${name}_${variant}` : name;
   }
 
+  if (rec.category === 'custom_device') rec.section = normalizeSection(r.section); // only new / custom products are placed in a section
+
   if (protocol) {
     if (!PROTOCOLS.includes(protocol)) return `Invalid protocol "${protocol}"`;
     rec.protocol = protocol;
@@ -153,3 +196,56 @@ export const configKey = (p: PriceRecord) =>
   [p.category, p.protocol, p.gang, p.intercom_type, p.camera_resolution, p.camera_type, p.nvr_channels, p.hdd_capacity, p.switch_ports, p.switch_type]
     .map((v) => v ?? '')
     .join('|');
+
+const lc = (v: unknown) => String(v ?? '').trim().toLowerCase();
+
+/**
+ * The "Type" of a price row. New products created from a sheet store their own name in front of the type
+ * (e.g. "smart_dimmer_lan"): that prefix is not part of the type.
+ */
+export function typeOf(p: { category?: unknown; device_name?: unknown; intercom_type?: unknown }): string {
+  const t = lc(p.intercom_type);
+  if (p.category !== 'custom_device') return t;
+  const n = slug(p.device_name);
+  if (!n) return t;
+  if (t === n) return '';
+  return t.startsWith(`${n}_`) ? t.slice(n.length + 1) : t;
+}
+
+/** Two price rows with the same key are the same product configuration = duplicates. Case-insensitive. */
+export function dedupeKey(p: Record<string, unknown>): string {
+  const custom = p.category === 'custom_device';
+  return [
+    p.category,
+    custom ? slug(p.device_name) || lc(p.device_name) : '',
+    p.protocol, p.gang, typeOf(p as { category?: unknown; device_name?: unknown; intercom_type?: unknown }),
+    p.camera_resolution, p.camera_type, p.nvr_channels, p.hdd_capacity, p.switch_ports, p.switch_type,
+  ].map(lc).join('|');
+}
+
+/**
+ * Old sheets created rows like a custom device called "Touch Switch 1G". If such an existing row is really a known
+ * product, this returns the columns that put it in the right category (and gang); otherwise null.
+ */
+export function misfiledPatch(r: {
+  category: string; device_name?: string | null; protocol?: string | null; gang?: string | null; intercom_type?: string | null; unit_price: number;
+}): Record<string, string | null> | null {
+  if (r.category !== 'custom_device' || !r.device_name) return null;
+  const m = mapPriceRow({
+    category: r.device_name, protocol: r.protocol, gang: r.gang,
+    variant: typeOf(r) || undefined, price: r.unit_price, cost: undefined,
+  });
+  if (typeof m === 'string' || m.isNew || m.category === 'custom_device') return null;
+  return {
+    category: m.category,
+    protocol: m.protocol ?? r.protocol ?? null,
+    gang: m.gang ?? null,
+    intercom_type: m.intercom_type ?? null,
+    camera_resolution: m.camera_resolution ?? null,
+    nvr_channels: m.nvr_channels ?? null,
+    hdd_capacity: m.hdd_capacity ?? null,
+    switch_ports: m.switch_ports ?? null,
+    switch_type: m.switch_type ?? null,
+    device_name: m.device_name ?? null,
+  };
+}

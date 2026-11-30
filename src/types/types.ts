@@ -152,6 +152,7 @@ export interface DevicePrice {
   brand?: string;
   model?: string;
   device_name?: string;
+  section?: string; // quotation tab a new product is listed in (price sheet "Section" column)
   description?: string;
   notes?: string;
   unit_price: number;
