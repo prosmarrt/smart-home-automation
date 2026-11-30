@@ -29,10 +29,6 @@ const allowsOptionalGang = (cat: DeviceCategory) => {
   return cat === 'custom_device';
 };
 
-const requiresIntercomType = (cat: DeviceCategory) => {
-  return cat === 'intercom';
-};
-
 const requiresCameraFields = (cat: DeviceCategory) => {
   return cat === 'camera';
 };
@@ -49,6 +45,11 @@ const requiresNetworkSwitchFields = (cat: DeviceCategory) => {
   return cat === 'network_switch';
 };
 
+const normalizeType = (t: string) =>
+  t.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+
+const TYPE_SUGGESTIONS = ['lan', 'wireless', 'flat', 'concave', 'wall_mount', 'ceiling_mount', 'doorbell', 'indoor_station'];
+
 const formatTypeLabel = (t: string) =>
   t === 'doorbell' ? 'Doorbell'
   : t === 'indoor_station' ? 'Indoor Station'
@@ -60,7 +61,7 @@ export default function PricingManagement() {
   const [category, setCategory] = useState<DeviceCategory>('mini_switch');
   const [protocol, setProtocol] = useState<Protocol | ''>('zigbee');
   const [gang, setGang] = useState<SwitchGang | ''>('1');
-  const [intercomType, setIntercomType] = useState<IntercomType | ''>('doorbell');
+  const [intercomType, setIntercomType] = useState<string>(''); // generic device "Type" (stored in the intercom_type column)
   const [cameraResolution, setCameraResolution] = useState<CameraResolution | ''>('2mp');
   const [cameraType, setCameraType] = useState<CameraType | ''>('indoor');
   const [nvrChannels, setNvrChannels] = useState<NVRChannels | ''>('4ch');
@@ -102,11 +103,7 @@ export default function PricingManagement() {
       setGang('1');
     }
     
-    if (!requiresIntercomType(category)) {
-      setIntercomType('');
-    } else {
-      setIntercomType('doorbell');
-    }
+    setIntercomType('');
 
     if (!requiresCameraFields(category)) {
       setCameraResolution('');
@@ -161,7 +158,7 @@ export default function PricingManagement() {
         category,
         protocol: requiresProtocol(category) ? (protocol || undefined) : undefined,
         gang: (requiresGang(category) || allowsOptionalGang(category)) ? (gang || undefined) : undefined,
-        intercom_type: requiresIntercomType(category) ? (intercomType || undefined) : undefined,
+        intercom_type: (normalizeType(intercomType) || undefined) as IntercomType | undefined,
         camera_resolution: requiresCameraFields(category) ? (cameraResolution || undefined) : undefined,
         camera_type: requiresCameraFields(category) ? (cameraType || undefined) : undefined,
         nvr_channels: requiresNVRChannels(category) ? (nvrChannels || undefined) : undefined,
@@ -697,20 +694,20 @@ export default function PricingManagement() {
                 </div>
               )}
 
-              {requiresIntercomType(category) && (
-                <div className="space-y-2">
-                  <Label>Intercom Type</Label>
-                  <Select value={intercomType} onValueChange={(v: IntercomType | '') => setIntercomType(v)}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="doorbell">Doorbell</SelectItem>
-                      <SelectItem value="indoor_station">Indoor Station</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+              <div className="space-y-2">
+                <Label>Type (Optional)</Label>
+                <Input
+                  list="device-type-suggestions"
+                  value={intercomType}
+                  onChange={(e) => setIntercomType(e.target.value)}
+                  placeholder="e.g. lan, wireless, flat, concave"
+                />
+                <datalist id="device-type-suggestions">
+                  {TYPE_SUGGESTIONS.map((t) => (
+                    <option key={t} value={t} />
+                  ))}
+                </datalist>
+              </div>
 
               {requiresCameraFields(category) && (
                 <>
