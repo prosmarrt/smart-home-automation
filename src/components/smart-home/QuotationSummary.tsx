@@ -122,7 +122,7 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
     }
     
     if (device.intercom_type && device.category === 'intercom') {
-      label = device.intercom_type === 'doorbell' ? 'Doorbell' : 'Indoor Station';
+      label = device.intercom_type === 'doorbell' ? 'Doorbell' : device.intercom_type === 'indoor_station' ? 'Indoor Station' : String(device.intercom_type).replace(/[_-]+/g, ' ');
     }
     else if (device.category === 'smart_lock') {
       // Smart Lock: Show brand and model

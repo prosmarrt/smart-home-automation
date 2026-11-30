@@ -1,33 +1,60 @@
 import { useState } from 'react';
-import { Upload, Download, FileSpreadsheet, AlertCircle } from 'lucide-react';
+import { Upload, Download, FileSpreadsheet, AlertCircle, TrendingUp, TrendingDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { devicePricesApi } from '@/db/api';
+import { devicePricesApi, quotationsApi } from '@/db/api';
 import * as XLSX from 'xlsx';
 import { mapPriceRow, configKey } from '@/utils/priceSheetMap';
+import type { DevicePrice, Quotation } from '@/types/types';
 
 interface ExcelImportProps {
   onImportComplete: () => void;
 }
 
-interface PriceRow {
-  category: string;
-  protocol?: string;
-  gang?: string;
-  intercom_type?: string;
-  unit_price: number;
+/** What the import will do with one sheet row, decided BEFORE anything is written. */
+interface PlanItem {
+  rowNum: number;
+  label: string;
+  record: any;
+  existingId?: string;
+  oldPrice?: number;
+  newPrice: number;
+  kind: 'new' | 'unchanged' | 'increase' | 'decrease' | 'cost';
 }
+
+type Scope = 'list' | 'all' | 'one';
+
+interface ImportResults {
+  added: number;
+  updated: number;
+  skipped: number;
+  failed: number;
+  errors: string[];
+  warnings: string[];
+}
+
+const norm = (v: unknown) => String(v ?? '').trim().toLowerCase();
+const existingKey = (p: Record<string, unknown>) =>
+  [p.category, p.protocol, p.gang, p.intercom_type, p.camera_resolution, p.camera_type, p.nvr_channels, p.hdd_capacity, p.switch_ports, p.switch_type]
+    .map(norm)
+    .join('|');
+const sameMoney = (a: number, b: number) => Math.abs(Number(a) - Number(b)) < 0.005;
+const fmtMoney = (n: number) => Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
   const [importing, setImporting] = useState(false);
-  const [importResults, setImportResults] = useState<{
-    success: number;
-    failed: number;
-    errors: string[];
-    warnings: string[];
-  } | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [importResults, setImportResults] = useState<ImportResults | null>(null);
+  const [plan, setPlan] = useState<PlanItem[] | null>(null);
+  const [planErrors, setPlanErrors] = useState<string[]>([]);
+  const [planWarnings, setPlanWarnings] = useState<string[]>([]);
+  const [scope, setScope] = useState<Scope>('list');
+  const [quotations, setQuotations] = useState<Quotation[]>([]);
+  const [quotationId, setQuotationId] = useState<string>('');
   const { toast } = useToast();
 
   const downloadTemplate = () => {
@@ -64,6 +91,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
     });
   };
 
+  /** Step 1: read the sheet and compare it with the price list. Nothing is written here. */
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -77,12 +105,23 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
       const worksheet = workbook.Sheets[workbook.SheetNames[0]];
       const jsonData = XLSX.utils.sheet_to_json(worksheet) as any[];
 
-      const results = {
-        success: 0,
-        failed: 0,
-        errors: [] as string[],
-        warnings: [] as string[]
-      };
+      // the current price list, indexed so every row is matched against what already exists (no duplicates)
+      const existing: DevicePrice[] = await devicePricesApi.getAll();
+      const byKey = new Map<string, DevicePrice[]>();
+      const customByName = new Map<string, DevicePrice[]>();
+      for (const e of existing) {
+        const k = existingKey(e as unknown as Record<string, unknown>);
+        byKey.set(k, [...(byKey.get(k) ?? []), e]);
+        if (e.category === 'custom_device' && e.device_name) {
+          const n = norm(e.device_name);
+          customByName.set(n, [...(customByName.get(n) ?? []), e]);
+        }
+      }
+      const newest = (rows: DevicePrice[]) => [...rows].sort((x, y) => String(y.updated_at).localeCompare(String(x.updated_at)))[0];
+
+      const errors: string[] = [];
+      const warnings: string[] = [];
+      const items = new Map<string, PlanItem>(); // by configuration: a repeated row in the sheet replaces the earlier one
       const seen = new Map<string, { row: number; price: number }>();
 
       for (let i = 0; i < jsonData.length; i++) {
@@ -93,62 +132,80 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
         for (const [k, v] of Object.entries(raw)) row[String(k).trim().toLowerCase().replace(/\s+/g, '_')] = v;
         if (row.category == null || String(row.category).trim() === '') continue; // empty line
 
+        const mapped = mapPriceRow({
+          category: row.category,
+          protocol: row.protocol,
+          gang: row.gang,
+          variant: row.type ?? row.intercom_type ?? row.variant, // "Type" is the column name; old sheets with "Intercom Type" still work
+          price: row.unit_price ?? row.price,
+          cost: row.cost_price ?? row.cost,
+        });
+        if (typeof mapped === 'string') {
+          errors.push(`Row ${rowNum}: ${mapped}`);
+          continue;
+        }
+        const priceData: any = { ...mapped };
+        delete priceData.isNew;
+
+        const key = configKey(mapped);
+        const prev = seen.get(key);
+        if (prev) {
+          warnings.push(`Rows ${prev.row} and ${rowNum} have the same configuration (${mapped.category}${mapped.protocol ? ' / ' + mapped.protocol : ''}${mapped.gang ? ' / ' + mapped.gang + ' gang' : ''}): ${prev.price} vs ${mapped.unit_price}. Only ${mapped.unit_price} is used. Give them a different Protocol / Gang / Type if both are needed.`);
+        }
+        seen.set(key, { row: rowNum, price: mapped.unit_price });
+
+        // match against the existing list: same configuration (ignoring case), or - for custom products - the same name
+        let matches = byKey.get(existingKey(priceData)) ?? [];
+        if (matches.length === 0 && priceData.category === 'custom_device' && priceData.device_name) {
+          matches = (customByName.get(norm(priceData.device_name)) ?? []).filter(
+            (m) => !m.intercom_type || norm(m.intercom_type) === norm(priceData.intercom_type)
+          );
+        }
+        const label = [
+          mapped.device_name || String(row.category).trim(),
+          mapped.protocol,
+          mapped.gang ? `${mapped.gang} gang` : '',
+          mapped.intercom_type,
+        ].filter(Boolean).join(' / ');
+        if (mapped.isNew) warnings.push(`Row ${rowNum}: "${mapped.device_name}" is a new product - it is added to the price list as a Custom device. Add it to a quotation from Devices > Custom > saved templates.`);
+
+        let item: PlanItem;
+        if (matches.length === 0) {
+          item = { rowNum, label, record: priceData, newPrice: mapped.unit_price, kind: 'new' };
+        } else {
+          const cur = newest(matches);
+          if (matches.length > 1) warnings.push(`"${label}" already exists ${matches.length} times in the price list (old duplicates). The newest one is used.`);
+          const priceSame = sameMoney(cur.unit_price, mapped.unit_price);
+          const costSame = mapped.cost_price == null || sameMoney(Number(cur.cost_price ?? 0), mapped.cost_price);
+          const kind: PlanItem['kind'] = !priceSame
+            ? (mapped.unit_price > Number(cur.unit_price) ? 'increase' : 'decrease')
+            : costSame ? 'unchanged' : 'cost';
+          item = { rowNum, label, record: priceData, existingId: cur.id, oldPrice: Number(cur.unit_price), newPrice: mapped.unit_price, kind };
+        }
+        items.set(key, item);
+      }
+
+      const list = [...items.values()];
+      setPlanErrors(errors);
+      setPlanWarnings(warnings);
+      setScope('list');
+      setQuotationId('');
+      setPlan(list);
+
+      const hasPriceChange = list.some((x) => x.kind === 'increase' || x.kind === 'decrease');
+      if (hasPriceChange) {
         try {
-          const mapped = mapPriceRow({
-            category: row.category,
-            protocol: row.protocol,
-            gang: row.gang,
-            variant: row.type ?? row.intercom_type ?? row.variant, // "Type" is the column name; old sheets with "Intercom Type" still work
-            price: row.unit_price ?? row.price,
-            cost: row.cost_price ?? row.cost,
-          });
-          if (typeof mapped === 'string') {
-            results.errors.push(`Row ${rowNum}: ${mapped}`);
-            results.failed++;
-            continue;
-          }
-          const priceData: any = { ...mapped };
-          delete priceData.isNew;
-          if (mapped.isNew) results.warnings.push(`Row ${rowNum}: "${mapped.device_name}" is a new product - added to the price list as a Custom device. Add it to a quotation from Devices > Custom > saved templates.`);
-
-          // two rows with the same configuration overwrite each other in the database: tell the user
-          const key = configKey(mapped);
-          const prev = seen.get(key);
-          if (prev) {
-            results.warnings.push(`Rows ${prev.row} and ${rowNum} have the same configuration (${mapped.category}${mapped.protocol ? ' / ' + mapped.protocol : ''}${mapped.gang ? ' / ' + mapped.gang + ' gang' : ''}): ${prev.price} vs ${mapped.unit_price}. Only ${mapped.unit_price} is kept. Give them a different Protocol / Gang / variant if both are needed.`);
-          }
-          seen.set(key, { row: rowNum, price: mapped.unit_price });
-
-          await devicePricesApi.upsert(priceData);
-          results.success++;
-        } catch (error) {
-          results.errors.push(`Row ${rowNum}: ${error instanceof Error ? error.message : 'Unknown error'}`);
-          results.failed++;
+          const all = await quotationsApi.getAll();
+          setQuotations(all.filter((q) => (q.status === 'Draft' || q.status === 'Approved') && Number(q.total_paid) === 0));
+        } catch {
+          setQuotations([]);
         }
       }
-
-      setImportResults(results);
-
-      if (results.success > 0) {
-        toast({
-          title: 'Import Complete',
-          description: `Successfully imported ${results.success} price records.`
-        });
-        onImportComplete();
-      }
-
-      if (results.failed > 0) {
-        toast({
-          title: 'Import Completed with Errors',
-          description: `${results.failed} records failed to import. Check details below.`,
-          variant: 'destructive'
-        });
-      }
     } catch (error) {
-      console.error('Error importing Excel file:', error);
+      console.error('Error reading Excel file:', error);
       toast({
         title: 'Import Failed',
-        description: error instanceof Error ? error.message : 'Failed to import Excel file.',
+        description: error instanceof Error ? error.message : 'Failed to read Excel file.',
         variant: 'destructive'
       });
     } finally {
@@ -156,6 +213,63 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
       event.target.value = '';
     }
   };
+
+  /** Step 2: write only what changed. Unchanged rows are skipped, so nothing is duplicated. */
+  const applyImport = async () => {
+    if (!plan) return;
+    setApplying(true);
+    const results: ImportResults = {
+      added: 0, updated: 0, skipped: plan.filter((x) => x.kind === 'unchanged').length,
+      failed: planErrors.length, errors: [...planErrors], warnings: [...planWarnings],
+    };
+    let priceChanged = false;
+
+    for (const item of plan) {
+      if (item.kind === 'unchanged') continue;
+      try {
+        await devicePricesApi.upsert(
+          { ...item.record, id: item.existingId ?? '' },
+          { flagQuotations: scope === 'all' } // 'list' and 'one' never flag the other quotations
+        );
+        if (item.kind === 'new') results.added++;
+        else results.updated++;
+        if (item.kind === 'increase' || item.kind === 'decrease') priceChanged = true;
+      } catch (error) {
+        results.errors.push(`Row ${item.rowNum}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        results.failed++;
+      }
+    }
+
+    if (scope === 'one' && quotationId && priceChanged) {
+      try {
+        await quotationsApi.applyPriceIncrease(quotationId, 'Price sheet import');
+        const q = quotations.find((x) => x.id === quotationId);
+        results.warnings.push(`The new prices were applied to quotation ${q?.project_code ?? ''}.`);
+      } catch (error) {
+        results.errors.push(`Could not apply the prices to the quotation: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        results.failed++;
+      }
+    }
+
+    setImportResults(results);
+    setPlan(null);
+    setApplying(false);
+
+    if (results.added + results.updated > 0) {
+      toast({ title: 'Import Complete', description: `${results.added} added, ${results.updated} updated, ${results.skipped} unchanged (skipped).` });
+      onImportComplete();
+    } else if (results.failed === 0) {
+      toast({ title: 'Nothing to import', description: 'Every row is already in the price list with the same price.' });
+    }
+    if (results.failed > 0) {
+      toast({ title: 'Import Completed with Errors', description: `${results.failed} problem(s). Check the details below.`, variant: 'destructive' });
+    }
+  };
+
+  const count = (k: PlanItem['kind']) => plan?.filter((x) => x.kind === k).length ?? 0;
+  const priceChanges = plan?.filter((x) => x.kind === 'increase' || x.kind === 'decrease') ?? [];
+  const nothingToDo = plan ? plan.every((x) => x.kind === 'unchanged') : false;
+  const needsQuotation = scope === 'one' && !quotationId && priceChanges.length > 0;
 
   return (
     <Card>
@@ -223,7 +337,9 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>Import Results</AlertTitle>
             <AlertDescription className="space-y-2 mt-2">
-              <p>Successfully imported: <strong>{importResults.success}</strong> records</p>
+              <p>
+                Added: <strong>{importResults.added}</strong> · Updated: <strong>{importResults.updated}</strong> · Unchanged (skipped): <strong>{importResults.skipped}</strong>
+              </p>
               {importResults.warnings.length > 0 && (
                 <div className="mt-2 max-h-40 overflow-y-auto">
                   <p className="font-semibold mb-1">Notes / warnings:</p>
@@ -234,7 +350,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
               )}
               {importResults.failed > 0 && (
                 <>
-                  <p>Failed: <strong>{importResults.failed}</strong> records</p>
+                  <p>Failed: <strong>{importResults.failed}</strong></p>
                   <div className="mt-2 max-h-40 overflow-y-auto">
                     <p className="font-semibold mb-1">Errors:</p>
                     <ul className="list-disc list-inside space-y-1 text-sm">
@@ -249,6 +365,89 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
           </Alert>
         )}
       </CardContent>
+
+      <Dialog open={plan !== null} onOpenChange={(o) => { if (!o && !applying) setPlan(null); }}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Review the price sheet</DialogTitle>
+            <DialogDescription>
+              Nothing has been saved yet. Rows that already exist with the same price are skipped, so nothing is duplicated.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-sm">
+            <div className="rounded-md border p-2"><div className="text-lg font-semibold">{count('new')}</div>New</div>
+            <div className="rounded-md border p-2"><div className="text-lg font-semibold">{count('increase')}</div>Increased</div>
+            <div className="rounded-md border p-2"><div className="text-lg font-semibold">{count('decrease')}</div>Decreased</div>
+            <div className="rounded-md border p-2"><div className="text-lg font-semibold">{count('unchanged')}</div>Unchanged</div>
+            <div className="rounded-md border p-2"><div className="text-lg font-semibold">{planErrors.length}</div>Errors</div>
+          </div>
+
+          {priceChanges.length > 0 && (
+            <div className="max-h-48 overflow-y-auto rounded-md border divide-y text-sm">
+              {priceChanges.map((x) => (
+                <div key={x.rowNum} className="flex items-center justify-between gap-2 px-3 py-2">
+                  <span className="truncate">{x.label}</span>
+                  <span className={`flex items-center gap-1 whitespace-nowrap ${x.kind === 'increase' ? 'text-green-600' : 'text-red-600'}`}>
+                    {x.kind === 'increase' ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
+                    {fmtMoney(x.oldPrice ?? 0)} → {fmtMoney(x.newPrice)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {priceChanges.length > 0 && (
+            <div className="space-y-2 rounded-md border p-3 text-sm">
+              <p className="font-semibold">Apply the new prices to:</p>
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input type="radio" name="scope" className="mt-1" checked={scope === 'list'} onChange={() => setScope('list')} />
+                <span><strong>The price list only</strong> - quotations stay exactly as they are.</span>
+              </label>
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input type="radio" name="scope" className="mt-1" checked={scope === 'all'} onChange={() => setScope('all')} />
+                <span><strong>The price list and all unpaid quotations</strong> - every unpaid quotation is flagged "price update pending", and you apply or ignore it on each one.</span>
+              </label>
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input type="radio" name="scope" className="mt-1" checked={scope === 'one'} onChange={() => setScope('one')} />
+                <span><strong>The price list and one specific quotation</strong> - the new prices are applied to it directly.</span>
+              </label>
+              {scope === 'one' && (
+                <Select value={quotationId} onValueChange={setQuotationId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={quotations.length ? 'Choose a quotation' : 'No unpaid quotations found'} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {quotations.map((q) => (
+                      <SelectItem key={q.id} value={q.id}>
+                        {q.project_code}{q.client_name ? ` - ${q.client_name}` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          )}
+
+          {(planErrors.length > 0 || planWarnings.length > 0) && (
+            <div className="max-h-32 overflow-y-auto text-xs text-muted-foreground space-y-1">
+              {planErrors.map((e, i) => (<p key={`e${i}`} className="text-red-600">{e}</p>))}
+              {planWarnings.map((w, i) => (<p key={`w${i}`}>{w}</p>))}
+            </div>
+          )}
+
+          {nothingToDo && (
+            <p className="text-sm">Every row is already in the price list with the same price. There is nothing to import.</p>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPlan(null)} disabled={applying}>Cancel</Button>
+            <Button onClick={applyImport} disabled={applying || nothingToDo || needsQuotation}>
+              {applying ? 'Importing...' : 'Import'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

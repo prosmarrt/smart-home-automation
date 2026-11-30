@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
 import type { Room, Device, Protocol, IntercomType } from '@/types/types';
+import { useDeviceTypes, typeLabel } from '@/hooks/useDeviceTypes';
 
 interface IntercomSectionProps {
   defaultProtocol?: Protocol;
@@ -18,7 +19,7 @@ interface IntercomSectionProps {
 }
 
 export default function IntercomSection({ rooms, devices, onDevicesChange, defaultProtocol = 'wired', isEditMode = false }: IntercomSectionProps) {
-  const [intercomType, setIntercomType] = useState<IntercomType>('doorbell');
+  const [intercomType, setIntercomType] = useState<string>('doorbell'); // doorbell / indoor_station / lan / wireless ... (from the price list)
   const [quantity, setQuantity] = useState<number>(1);
   const [protocol, setProtocol] = useState<Protocol>(defaultProtocol);
   const [roomId, setRoomId] = useState<string>('unassigned');
@@ -26,6 +27,9 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
   const { toast } = useToast();
 
   const intercomDevices = devices.filter(d => d.category === 'intercom');
+  // every type that has a price (lan, wireless ...) is offered next to the two built-in ones
+  const { types: priceTypes } = useDeviceTypes('intercom', protocol);
+  const typeOptions = Array.from(new Set(['doorbell', 'indoor_station', ...priceTypes]));
 
   useEffect(() => {
     setProtocol(defaultProtocol || 'wired');
@@ -36,7 +40,7 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
   }, [intercomType, protocol]);
 
   const loadPrice = async () => {
-    const price = await devicePricesApi.getPrice('intercom', protocol, undefined, intercomType);
+    const price = await devicePricesApi.getPrice('intercom', protocol, undefined, intercomType as IntercomType);
     setUnitPrice(price);
   };
 
@@ -49,7 +53,7 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
           room_id: roomId === 'unassigned' ? null : roomId,
           category: 'intercom',
           protocol,
-          intercom_type: intercomType,
+          intercom_type: intercomType as IntercomType,
           quantity,
           unit_price: unitPrice,
           vat_rate: 0,
@@ -63,7 +67,7 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
           room_id: roomId === 'unassigned' ? null : roomId,
           category: 'intercom',
           protocol,
-          intercom_type: intercomType,
+          intercom_type: intercomType as IntercomType,
           quantity,
           unit_price: unitPrice,
           vat_rate: 0
@@ -76,7 +80,7 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
       
       toast({
         title: 'Success',
-        description: `${intercomType === 'doorbell' ? 'Doorbell' : 'Indoor Station'} added successfully.`
+        description: `${typeLabel(intercomType)} added successfully.`
       });
     } catch (error) {
       toast({
@@ -231,9 +235,9 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
     }
   };
 
-  const getIntercomTypeLabel = (type?: IntercomType) => {
+  const getIntercomTypeLabel = (type?: string) => {
     if (!type) return 'Intercom';
-    return type === 'doorbell' ? 'Doorbell' : 'Indoor Station';
+    return typeLabel(type);
   };
 
   return (
@@ -248,13 +252,14 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
             <div className="space-y-2">
               <Label>Intercom Type</Label>
-              <Select value={intercomType} onValueChange={(v: IntercomType) => setIntercomType(v)}>
+              <Select value={intercomType} onValueChange={(v: string) => setIntercomType(v)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="doorbell">Doorbell</SelectItem>
-                  <SelectItem value="indoor_station">Indoor Station</SelectItem>
+                  {typeOptions.map((t) => (
+                    <SelectItem key={t} value={t}>{typeLabel(t)}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

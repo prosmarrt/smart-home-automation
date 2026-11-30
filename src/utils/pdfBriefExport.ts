@@ -128,7 +128,7 @@ function deviceLabel(device: Device, extraLabels: Record<string, string> = {}): 
 
   // Category-specific suffixes
   if (device.category === 'intercom') {
-    label = device.intercom_type === 'doorbell' ? 'Doorbell' : 'Indoor Station';
+    label = device.intercom_type === 'doorbell' ? 'Doorbell' : device.intercom_type === 'indoor_station' ? 'Indoor Station' : String(device.intercom_type).replace(/[_-]+/g, ' ');
   } else if (device.category === 'camera' || device.category === 'wifi_camera') {
     label = `${getL(device.category)}${device.camera_resolution ? ` ${device.camera_resolution.toUpperCase()}` : ''}${device.camera_type ? ` ${device.camera_type}` : ''}`.trim();
   } else if (device.category === 'mesh_wifi' && device.mesh_model) {

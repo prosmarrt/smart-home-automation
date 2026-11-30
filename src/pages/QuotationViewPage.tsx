@@ -992,7 +992,11 @@ export default function QuotationViewPage() {
     } else if (device.category === 'water_valve') {
       parts.push(translateCategory('water_valve', lang));
     } else if (device.category === 'intercom') {
-      parts.push(device.intercom_type === 'doorbell' ? translate('doorbell', lang) : translate('indoor_station', lang));
+      parts.push(
+        device.intercom_type === 'doorbell' ? translate('doorbell', lang)
+        : !device.intercom_type || device.intercom_type === 'indoor_station' ? translate('indoor_station', lang)
+        : String(device.intercom_type).replace(/[_-]+/g, ' ')
+      );
     } else if (device.category === 'camera') {
       const resolution = translate(device.camera_resolution || '2mp', lang);
       const type = translate(device.camera_type || 'indoor', lang);

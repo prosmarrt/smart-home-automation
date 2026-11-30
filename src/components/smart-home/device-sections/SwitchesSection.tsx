@@ -10,7 +10,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ModelAutocomplete } from '@/components/ui/model-autocomplete';
 import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
-import type { Room, Device, Protocol, SwitchGang, DeviceCategory } from '@/types/types';
+import type { Room, Device, Protocol, SwitchGang, DeviceCategory, IntercomType } from '@/types/types';
+import { useDeviceTypes, typeLabel } from '@/hooks/useDeviceTypes';
+import { findPrice } from '@/utils/priceResolver';
+import DeviceTypeSelect from './DeviceTypeSelect';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 import { useOptionPrices } from '@/hooks/useOptionPrices';
 
@@ -35,12 +38,14 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
   const [brand, setBrand] = useState('none');
   const [model, setModel] = useState('');
   const [description, setDescription] = useState('');
+  const [deviceType, setDeviceType] = useState(''); // flat / concave ... from the price list
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
   const { toast } = useToast();
 
   const GANGS: SwitchGang[] = ['1','2','3','4','5','6','7','8'];
   const category: DeviceCategory = switchType === 'mini' ? 'mini_switch' : 'touch_switch';
+  const { types: availableTypes, rows: priceRows } = useDeviceTypes(category, protocol, gang, refreshKey);
   const { fmtFor } = useOptionPrices(
     GANGS.map(g => ({ category, protocol, gang: g })),
     [switchType, protocol, refreshKey]
@@ -69,13 +74,22 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
     setProtocol(defaultProtocol || 'zigbee');
   }, [defaultProtocol]);
 
+  // a type that does not exist for the new product / protocol / gang is dropped
+  useEffect(() => {
+    if (deviceType && !availableTypes.includes(deviceType)) setDeviceType('');
+  }, [availableTypes, deviceType]);
+
   useEffect(() => {
     loadPrice();
-  }, [switchType, gang, protocol, brand, refreshKey]);
+  }, [switchType, gang, protocol, brand, refreshKey, deviceType, priceRows]);
 
   const loadPrice = async () => {
     const category: DeviceCategory = switchType === 'mini' ? 'mini_switch' : 'touch_switch';
-    
+
+    if (deviceType) {
+      setUnitPrice(findPrice(priceRows, { category, protocol, gang, intercom_type: deviceType }));
+      return;
+    }
     const price = await devicePricesApi.getPrice(category, protocol, gang, undefined);
     setUnitPrice(price);
   };
@@ -114,6 +128,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
           unit_price: unitPrice,
           vat_rate: 0,
           gang,
+          intercom_type: (deviceType || undefined) as IntercomType | undefined,
           device_name: undefined,
           brand: (brand && brand !== 'none') ? brand : undefined,
           model: model || undefined,
@@ -133,6 +148,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
           unit_price: unitPrice,
           vat_rate: 0,
           gang,
+          intercom_type: (deviceType || undefined) as IntercomType | undefined,
           brand: (brand && brand !== 'none') ? brand : undefined,
           model: model || undefined,
           custom_description: description || undefined
@@ -146,6 +162,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
       setBrand('none');
       setModel('');
       setDescription('');
+      setDeviceType('');
       
       const deviceName = getLabel(category);
       
@@ -339,7 +356,8 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
     const isMini = device.category === 'mini_switch' || device.category === 'mini_shutter_switch';
     const type = isMini ? 'Mini Light' : 'Touch Light';
     const gangInfo = device.gang ? ` ${device.gang} Gang` : '';
-    return `${type} Switch${gangInfo}`;
+    const typeInfo = device.intercom_type ? ` - ${typeLabel(device.intercom_type)}` : '';
+    return `${type} Switch${gangInfo}${typeInfo}`;
   };
 
   return (
@@ -400,6 +418,8 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
                 </SelectContent>
               </Select>
             </div>
+
+            <DeviceTypeSelect types={availableTypes} value={deviceType} onChange={setDeviceType} />
 
             <div className="space-y-2">
               <Label>Room (Optional)</Label>

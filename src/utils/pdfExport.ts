@@ -242,7 +242,7 @@ function getDeviceLabel(device: Device, rooms: Room[], categoryLabels: Record<st
   if (device.category === 'mini_switch' || device.category === 'mini_shutter_switch') label = `${getLabel(device.category)} ${device.gang}G`;
   else if (device.category === 'touch_switch' || device.category === 'touch_shutter_switch') label = `${getLabel(device.category)} ${device.gang}G`;
   else if (device.category === 'intercom') {
-    label = device.intercom_type === 'doorbell' ? 'Doorbell' : 'Indoor Station';
+    label = device.intercom_type === 'doorbell' ? 'Doorbell' : device.intercom_type === 'indoor_station' ? 'Indoor Station' : String(device.intercom_type).replace(/[_-]+/g, ' ');
   }
   else if (device.category === 'camera' || device.category === 'wifi_camera') label = `${getLabel(device.category)} ${device.camera_resolution?.toUpperCase()} ${device.camera_type}`;
   else if (device.category === 'mesh_wifi') label = `${getLabel('mesh_wifi')}${device.mesh_model ? ` (${device.mesh_model})` : ''}`;

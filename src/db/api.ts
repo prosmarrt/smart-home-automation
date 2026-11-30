@@ -323,7 +323,11 @@ export const devicePricesApi = {
     return data?.[0]?.cost_price || 0;
   },
 
-  async upsert(price: Omit<DevicePrice, 'created_at' | 'updated_at'>): Promise<DevicePrice> {
+  async upsert(
+    price: Omit<DevicePrice, 'created_at' | 'updated_at'>,
+    options: { flagQuotations?: boolean } = {}
+  ): Promise<DevicePrice> {
+    const flagQuotations = options.flagQuotations !== false;
     // Check if price already exists to determine if this is an update
     let existingPrice: DevicePrice | null = null;
     
@@ -407,13 +411,16 @@ export const devicePricesApi = {
         });
 
         // Mark unpaid quotations (no payments made) as having pending price updates
-        await supabase
-          .from('quotations')
-          .update({ pending_price_update: true })
-          .in('status', ['Draft', 'Approved'])
-          .eq('total_paid', 0)
-          .is('update_ignored_at', null)
-          .is('update_applied_at', null);
+        // (skipped when the caller wants the change to stay in the price list only)
+        if (flagQuotations) {
+          await supabase
+            .from('quotations')
+            .update({ pending_price_update: true })
+            .in('status', ['Draft', 'Approved'])
+            .eq('total_paid', 0)
+            .is('update_ignored_at', null)
+            .is('update_applied_at', null);
+        }
       } catch (logError) {
         console.error('Failed to log price change:', logError);
       }
