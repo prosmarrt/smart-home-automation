@@ -1,3 +1,4 @@
+import { typeSuffix } from '@/utils/deviceTypeText';
 import * as XLSX from 'xlsx-js-style';
 import type { Quotation, Device, Room, Payment } from '@/types/types';
 
@@ -221,7 +222,7 @@ export function exportQuotationToExcel(quotation: Quotation, payments: Payment[]
       if (device.gang && ['mini_switch', 'mini_shutter_switch', 'touch_switch', 'touch_shutter_switch'].includes(device.category)) {
         label += ` ${device.gang}G`;
       }
-      parts.push(label);
+      parts.push(label + typeSuffix(device));
     }
     return parts.join(' - ');
   };

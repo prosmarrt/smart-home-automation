@@ -1,3 +1,4 @@
+import { typeSuffix } from '@/utils/deviceTypeText';
 import { useEffect, useState, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { quotationsApi, paymentsApi, isAdmin, quotationStatusAuditApi } from '@/db/api';
@@ -1020,7 +1021,7 @@ export default function QuotationViewPage() {
     }
     
     // Return combined parts or just category if no specific details
-    return parts.length > 0 ? parts.join(' - ') : translateCategory(device.category, lang);
+    return (parts.length > 0 ? parts.join(' - ') : translateCategory(device.category, lang)) + typeSuffix(device);
   };
 
   if (isLoading) {

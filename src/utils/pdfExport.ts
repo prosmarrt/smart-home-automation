@@ -76,6 +76,7 @@
  * @module pdfExport
  */
 
+import { typeSuffix } from '@/utils/deviceTypeText';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { Device, Room, ClientInfo, DiscountType, Payment } from '@/types/types';
@@ -254,9 +255,9 @@ function getDeviceLabel(device: Device, rooms: Room[], categoryLabels: Record<st
   else if (device.category === 'custom_device') label = device.custom_name || getLabel('custom_device');
   else label = device.category;
   
-  // Add category label to parts
+  // Add category label to parts (with the Type chosen from the price list)
   if (label) {
-    parts.push(label);
+    parts.push(label + typeSuffix(device));
   }
   
   // Return combined parts or just label if no specific details

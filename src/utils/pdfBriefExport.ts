@@ -7,6 +7,7 @@
  *   Footer  : Commissioning | Installation | Total (devices + services, no VAT breakdown on brief)
  */
 
+import { typeSuffix } from '@/utils/deviceTypeText';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { Device, Room, ClientInfo } from '@/types/types';
@@ -102,6 +103,10 @@ const DEFAULT_LABELS: Record<string, string> = {
 
 /** Build a human-readable label for a device, including gang suffix if applicable. */
 function deviceLabel(device: Device, extraLabels: Record<string, string> = {}): string {
+  return baseDeviceLabel(device, extraLabels) + typeSuffix(device);
+}
+
+function baseDeviceLabel(device: Device, extraLabels: Record<string, string> = {}): string {
   const getL = (cat: string) => extraLabels[cat] || DEFAULT_LABELS[cat] || cat;
 
   // Custom device — use custom name
