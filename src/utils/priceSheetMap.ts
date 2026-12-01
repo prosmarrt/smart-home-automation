@@ -98,6 +98,41 @@ export function normalizeSection(v: unknown): string | undefined {
   return SECTION_ALIASES[t] ?? 'custom';
 }
 
+/** Tab name shown to the user for a section key. */
+export const SECTION_LABELS: Record<string, string> = {
+  switches: 'Switches', shading: 'Shading', 'smart-plugs': 'Smart Plugs', 'ir-remotes': 'IR Remotes',
+  sensors: 'Sensors', valves: 'Valves', 'access-control': 'Access Control', 'cctv-security': 'CCTV & Security',
+  'central-control': 'Central Control', hubs: 'Hubs', networking: 'Networking', cables: 'Cables', custom: 'Custom',
+};
+
+/**
+ * The quotation tab a product belongs to, guessed from its name, so a new product from the price sheet lands in the
+ * right tab instead of "Custom". The sheet's "Section" column still wins when it is filled in.
+ * Order matters: the more specific families are checked first (network switch before switch, shutter switch before switch).
+ */
+const SECTION_RULES: { section: string; re: RegExp }[] = [
+  { section: 'networking', re: /(network|router|access[ _]?point|mesh|poe|patch[ _]?panel|deco|switch_?\d+_?port|\bap\b)/ },
+  { section: 'cables', re: /(cable|cat[ _]?[5-7]|wire|conduit|fiber)/ },
+  { section: 'cctv-security', re: /(camera|cctv|nvr|dvr|recorder|surveillance)/ },
+  { section: 'access-control', re: /(intercom|doorbell|lock|strike|fingerprint|keypad|gate|access)/ },
+  { section: 'sensors', re: /(sensor|detector|motion|presence|smoke|gas|leak|flood)/ },
+  { section: 'valves', re: /(valve)/ },
+  { section: 'shading', re: /(curtain|blind|shutter|motor|rail|roller)/ },
+  { section: 'smart-plugs', re: /(plug|socket|outlet)/ },
+  { section: 'ir-remotes', re: /(\bir\b|infrared|remote)/ },
+  { section: 'hubs', re: /(hub|gateway|bridge|coordinator)/ },
+  { section: 'central-control', re: /(central|control[ _]?panel|smart[ _]?panel)/ },
+  { section: 'switches', re: /(switch|dimmer|light|lamp)/ },
+];
+
+/** Guessed section for a product name. Never returns undefined: unknown products stay in 'custom'. */
+export function guessSection(name: unknown): string {
+  const t = slug(name);
+  if (!t) return 'custom';
+  for (const r of SECTION_RULES) if (r.re.test(t)) return r.section;
+  return 'custom';
+}
+
 /** Name shown to the user for a built-in category (the app calls the switches "Light" switches). */
 export function productLabel(category: string): string {
   if (category === 'touch_switch') return 'Touch Light Switch';
@@ -177,7 +212,11 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
     variant = variant ? `${name}_${variant}` : name;
   }
 
-  if (rec.category === 'custom_device') rec.section = normalizeSection(r.section); // only new / custom products are placed in a section
+  if (rec.category === 'custom_device') {
+    // only new / custom products are placed in a section. An explicit "Section" column wins; otherwise the name decides,
+    // so a new product lands in the right quotation tab instead of "Custom".
+    rec.section = normalizeSection(r.section) ?? guessSection(rec.device_name || rawName);
+  }
 
   if (protocol) {
     if (!PROTOCOLS.includes(protocol)) return `Invalid protocol "${protocol}"`;
