@@ -355,9 +355,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
   const getSwitchLabel = (device: Device) => {
     const isMini = device.category === 'mini_switch' || device.category === 'mini_shutter_switch';
     const type = isMini ? 'Mini Light' : 'Touch Light';
-    const gangInfo = device.gang ? ` ${device.gang} Gang` : '';
-    const typeInfo = device.intercom_type ? ` - ${typeLabel(device.intercom_type)}` : '';
-    return `${type} Switch${gangInfo}${typeInfo}`;
+    return `${type} Switch`; // gang and type are shown on the line below, not in the name
   };
 
   return (
@@ -557,7 +555,11 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
                           </div>
                         )}
                         <p className="text-sm text-muted-foreground">
-                          {device.protocol?.toUpperCase()} • EGP {device.unit_price.toFixed(2)} each
+                          {[
+                            device.gang ? `${device.gang} Gang` : '',
+                            device.intercom_type ? typeLabel(device.intercom_type) : '',
+                            device.protocol?.toUpperCase(),
+                          ].filter(Boolean).join(' • ')} • EGP {device.unit_price.toFixed(2)} each
                         </p>
                       </div>
                     </div>

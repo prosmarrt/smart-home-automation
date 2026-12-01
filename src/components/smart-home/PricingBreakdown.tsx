@@ -37,11 +37,7 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
   const getDeviceLabel = (device: Device): string => {
     if (device.device_name) return device.device_name;
     
-    let label = getLabel(device.category);
-    if (device.gang && ['mini_switch', 'mini_shutter_switch', 'touch_switch', 'touch_shutter_switch'].includes(device.category)) {
-      label += ` ${device.gang} Gang`;
-    }
-    return label;
+    return getLabel(device.category); // gang and type are in the Notes column
   };
 
   const getDeviceNotes = (device: Device): string => {
@@ -53,6 +49,10 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
     
     if (device.gang) {
       notes.push(`${device.gang} Gang`);
+    }
+
+    if (device.intercom_type && device.category !== 'intercom') {
+      notes.push(`Type: ${device.intercom_type.replace(/[_-]+/g, ' ')}`);
     }
     
     if (device.camera_resolution) {

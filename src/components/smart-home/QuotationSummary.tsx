@@ -12,6 +12,7 @@ import { getUserId } from '@/db/api';
 import type { Room, Device, ClientInfo, Quotation } from '@/types/types';
 import type { ClientInfoSectionRef } from './ClientInfoSection';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
+import { typeLabel } from '@/hooks/useDeviceTypes';
 import ICUCalculatorPanel from '@/components/smart-home/ICUCalculatorPanel';
 
 
@@ -25,6 +26,7 @@ interface QuotationSummaryProps {
 interface DeviceTypeSummary {
   category: string;
   label: string;
+  details: string;
   count: number;
   total: number;
 }
@@ -116,11 +118,7 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
     
     let label = getLabel(device.category);
     
-    // Append additional info if needed
-    if (device.gang && ['mini_switch', 'mini_shutter_switch', 'touch_switch', 'touch_shutter_switch'].includes(device.category)) {
-      label += ` ${device.gang} Gang`;
-    }
-    
+    // gang and type are not part of the name: they are shown under it (see getDeviceDetails)
     if (device.intercom_type && device.category === 'intercom') {
       label = device.intercom_type === 'doorbell' ? 'Doorbell' : device.intercom_type === 'indoor_station' ? 'Indoor Station' : String(device.intercom_type).replace(/[_-]+/g, ' ');
     }
@@ -144,6 +142,15 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
     else if (device.category === 'custom_device') label = device.custom_name || getLabel('custom_device');
     
     return label;
+  };
+
+  // "1 Gang · Flat": the gang of a switch and the Type chosen from the price list
+  const SWITCH_CATEGORIES = ['mini_switch', 'mini_shutter_switch', 'touch_switch', 'touch_shutter_switch'];
+  const getDeviceDetails = (device: Device): string => {
+    const parts: string[] = [];
+    if (device.gang && SWITCH_CATEGORIES.includes(device.category)) parts.push(`${device.gang} Gang`);
+    if (device.intercom_type && device.category !== 'intercom') parts.push(typeLabel(device.intercom_type));
+    return parts.join(' · ');
   };
 
   // Helper function to get effective quantity (handles cables specially)
@@ -206,7 +213,8 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
 
     devices.forEach(device => {
       const label = getDeviceLabel(device);
-      const key = `${device.category}_${label}`;
+      const details = getDeviceDetails(device);
+      const key = `${device.category}_${label}_${details}`;
       const effectiveQty = getEffectiveQuantity(device);
       const deviceTotal = getDeviceTotal(device);
       
@@ -218,13 +226,14 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
         summaryMap.set(key, {
           category: device.category,
           label,
+          details,
           count: effectiveQty,
           total: deviceTotal
         });
       }
     });
 
-    return Array.from(summaryMap.values()).sort((a, b) => a.label.localeCompare(b.label));
+    return Array.from(summaryMap.values()).sort((a, b) => (a.label + a.details).localeCompare(b.label + b.details));
   };
 
   const getCategorizedSummary = (): CategoryGroup[] => {
@@ -531,7 +540,12 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
 
                       return (
                         <TableRow key={device.id}>
-                          <TableCell>{getDeviceLabel(device)}</TableCell>
+                          <TableCell>
+                            {getDeviceLabel(device)}
+                            {getDeviceDetails(device) && (
+                              <span className="block text-xs text-muted-foreground">{getDeviceDetails(device)}</span>
+                            )}
+                          </TableCell>
                           <TableCell className="text-center">{displayQty}</TableCell>
                           <TableCell className="text-right">EGP {device.unit_price.toFixed(2)}</TableCell>
                           <TableCell className="text-right">EGP {subtotal.toFixed(2)}</TableCell>
@@ -679,7 +693,10 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
                 <TableBody>
                   {group.devices.map((item, index) => (
                     <TableRow key={index}>
-                      <TableCell>{item.label}</TableCell>
+                      <TableCell>
+                        {item.label}
+                        {item.details && <span className="block text-xs text-muted-foreground">{item.details}</span>}
+                      </TableCell>
                       <TableCell className="text-right">{item.count}</TableCell>
                       <TableCell className="text-right">EGP {item.total.toFixed(2)}</TableCell>
                     </TableRow>
