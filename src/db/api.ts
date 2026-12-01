@@ -1776,6 +1776,26 @@ export const quotationStatusAuditApi = {
     return data ?? [];
   },
 
+  /**
+   * When each quotation became Invoiced / Partially Paid / Fully Paid (oldest first). Used to put an invoiced
+   * quotation in the right month. Read in pages of 1000 because the server never returns more per request.
+   */
+  async getInvoiceTransitions(): Promise<{ quotation_id: string; to_status: string; created_at: string }[]> {
+    const out: { quotation_id: string; to_status: string; created_at: string }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase
+        .from('quotation_status_audit')
+        .select('quotation_id, to_status, created_at')
+        .in('to_status', ['Invoiced', 'Partially Paid', 'Fully Paid'])
+        .order('created_at', { ascending: true })
+        .range(from, from + 999);
+      if (error) throw error;
+      out.push(...(data ?? []));
+      if ((data?.length ?? 0) < 1000) break;
+    }
+    return out;
+  },
+
   /** Fetch all audit events (admin only), newest first, with optional limit. */
   async getAll(limit = 200) {
     const { data, error } = await supabase

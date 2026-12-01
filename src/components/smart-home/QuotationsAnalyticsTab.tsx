@@ -4,6 +4,7 @@ import type { Quotation } from '@/types/types';
 import { REVENUE_STATUSES } from '@/types/types';
 import { expensesApi } from '@/db/api';
 import { exportAnalyticsToExcel, exportFullFinancialReportToExcel } from '@/utils/excelExport';
+import MonthlyFinancialsCard from './MonthlyFinancialsCard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -247,6 +248,9 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
           Full Financial Report
         </Button>
       </div>
+
+      {/* ── Month by month: expenses, invoiced quotations, installation & visit fees ── */}
+      <MonthlyFinancialsCard quotations={quotations} />
 
       {/* ── KPI row ───────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
