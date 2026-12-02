@@ -12,6 +12,7 @@ import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
 import type { Room, Device, Protocol, SwitchGang, DeviceCategory, IntercomType } from '@/types/types';
 import { useDeviceTypes, typeLabel } from '@/hooks/useDeviceTypes';
+import { useSheetProducts } from '@/hooks/useSheetProducts';
 import { findPrice } from '@/utils/priceResolver';
 import DeviceTypeSelect from './DeviceTypeSelect';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
@@ -28,7 +29,8 @@ interface SwitchesSectionProps {
 }
 
 export default function SwitchesSection({ rooms, devices, onDevicesChange, defaultProtocol = 'zigbee', isEditMode = false, refreshKey = 0 }: SwitchesSectionProps) {
-  const [switchType, setSwitchType] = useState<'mini' | 'touch'>('mini');
+  // 'mini' | 'touch' | 'x:<product>' (a switch family from the price sheet, e.g. Mechanical Smart Switch)
+  const [switchType, setSwitchType] = useState<string>('mini');
   const { getLabel } = useCategoryLabels();
   const [gang, setGang] = useState<SwitchGang>('1');
   const [protocol, setProtocol] = useState<Protocol>(defaultProtocol);
@@ -44,12 +46,23 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
   const { toast } = useToast();
 
   const GANGS: SwitchGang[] = ['1','2','3','4','5','6','7','8'];
-  const category: DeviceCategory = switchType === 'mini' ? 'mini_switch' : 'touch_switch';
-  const { types: availableTypes, rows: priceRows } = useDeviceTypes(category, protocol, gang, refreshKey);
+  const sheet = useSheetProducts('switches', refreshKey);
+  const familyKey = switchType.startsWith('x:') ? switchType.slice(2) : '';
+  const familyName = familyKey ? sheet.nameOf(familyKey) : '';
+  const category: DeviceCategory = familyKey ? 'custom_device' : switchType === 'mini' ? 'mini_switch' : 'touch_switch';
+  const { types: builtinTypes, rows: priceRows } = useDeviceTypes(category, protocol, gang, refreshKey);
+  const availableTypes = familyKey ? sheet.typesOf(familyKey, protocol, gang) : builtinTypes;
   const { fmtFor } = useOptionPrices(
     GANGS.map(g => ({ category, protocol, gang: g })),
     [switchType, protocol, refreshKey]
   );
+
+  // price hint next to each gang option
+  const hint = (g: SwitchGang): string | null => {
+    if (!familyKey) return fmtFor(category, protocol, g);
+    const p = sheet.priceOf(familyKey, protocol, g, deviceType);
+    return p > 0 ? `EGP ${p.toLocaleString('en-US', { maximumFractionDigits: 0 })}` : null;
+  };
 
   // Common switch brands
   const switchBrands = [
@@ -65,9 +78,12 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
     'Other'
   ];
 
+  // built-in switches + the switch families that come from the price sheet (matched by their name)
+  const familyNames = new Set(sheet.products.map((p) => p.key));
   const switchDevices = devices.filter(d => 
     d.category === 'mini_switch' || 
-    d.category === 'touch_switch'
+    d.category === 'touch_switch' ||
+    (d.category === 'custom_device' && familyNames.has(String(d.custom_name ?? '').trim().toLowerCase()))
   );
 
   useEffect(() => {
@@ -81,9 +97,13 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
 
   useEffect(() => {
     loadPrice();
-  }, [switchType, gang, protocol, brand, refreshKey, deviceType, priceRows]);
+  }, [switchType, gang, protocol, brand, refreshKey, deviceType, priceRows, sheet.rows]);
 
   const loadPrice = async () => {
+    if (familyKey) {
+      setUnitPrice(sheet.priceOf(familyKey, protocol, gang, deviceType));
+      return;
+    }
     const category: DeviceCategory = switchType === 'mini' ? 'mini_switch' : 'touch_switch';
 
     if (deviceType) {
@@ -114,7 +134,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
     }
 
     try {
-      const category: DeviceCategory = switchType === 'mini' ? 'mini_switch' : 'touch_switch';
+      const category: DeviceCategory = familyKey ? 'custom_device' : switchType === 'mini' ? 'mini_switch' : 'touch_switch';
       
       if (isEditMode) {
         // In edit mode, create device object without API call
@@ -129,6 +149,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
           vat_rate: 0,
           gang,
           intercom_type: (deviceType || undefined) as IntercomType | undefined,
+          custom_name: familyKey ? familyName : undefined,
           device_name: undefined,
           brand: (brand && brand !== 'none') ? brand : undefined,
           model: model || undefined,
@@ -149,6 +170,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
           vat_rate: 0,
           gang,
           intercom_type: (deviceType || undefined) as IntercomType | undefined,
+          ...(familyKey ? { custom_name: familyName } : {}),
           brand: (brand && brand !== 'none') ? brand : undefined,
           model: model || undefined,
           custom_description: description || undefined
@@ -164,7 +186,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
       setDescription('');
       setDeviceType('');
       
-      const deviceName = getLabel(category);
+      const deviceName = familyKey ? familyName : getLabel(category);
       
       toast({
         title: 'Success',
@@ -353,6 +375,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
   };
 
   const getSwitchLabel = (device: Device) => {
+    if (device.category === 'custom_device') return device.custom_name || 'Switch';
     const isMini = device.category === 'mini_switch' || device.category === 'mini_shutter_switch';
     const type = isMini ? 'Mini Light' : 'Touch Light';
     return `${type} Switch`; // gang and type are shown on the line below, not in the name
@@ -377,6 +400,9 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
                 <SelectContent>
                   <SelectItem value="mini">{getLabel('mini_switch')}</SelectItem>
                   <SelectItem value="touch">{getLabel('touch_switch')}</SelectItem>
+                  {sheet.products.map((p) => (
+                    <SelectItem key={p.key} value={`x:${p.key}`}>{p.name}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -388,14 +414,14 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                   <SelectItem value="1">{`1 Gang${fmtFor(category, protocol, '1') ? ` — ${fmtFor(category, protocol, '1')}` : ''}`}</SelectItem>
-                   <SelectItem value="2">{`2 Gang${fmtFor(category, protocol, '2') ? ` — ${fmtFor(category, protocol, '2')}` : ''}`}</SelectItem>
-                   <SelectItem value="3">{`3 Gang${fmtFor(category, protocol, '3') ? ` — ${fmtFor(category, protocol, '3')}` : ''}`}</SelectItem>
-                   <SelectItem value="4">{`4 Gang${fmtFor(category, protocol, '4') ? ` — ${fmtFor(category, protocol, '4')}` : ''}`}</SelectItem>
-                   <SelectItem value="5">{`5 Gang${fmtFor(category, protocol, '5') ? ` — ${fmtFor(category, protocol, '5')}` : ''}`}</SelectItem>
-                   <SelectItem value="6">{`6 Gang${fmtFor(category, protocol, '6') ? ` — ${fmtFor(category, protocol, '6')}` : ''}`}</SelectItem>
-                   <SelectItem value="7">{`7 Gang${fmtFor(category, protocol, '7') ? ` — ${fmtFor(category, protocol, '7')}` : ''}`}</SelectItem>
-                   <SelectItem value="8">{`8 Gang${fmtFor(category, protocol, '8') ? ` — ${fmtFor(category, protocol, '8')}` : ''}`}</SelectItem>
+                   <SelectItem value="1">{`1 Gang${hint('1') ? ` — ${hint('1')}` : ''}`}</SelectItem>
+                   <SelectItem value="2">{`2 Gang${hint('2') ? ` — ${hint('2')}` : ''}`}</SelectItem>
+                   <SelectItem value="3">{`3 Gang${hint('3') ? ` — ${hint('3')}` : ''}`}</SelectItem>
+                   <SelectItem value="4">{`4 Gang${hint('4') ? ` — ${hint('4')}` : ''}`}</SelectItem>
+                   <SelectItem value="5">{`5 Gang${hint('5') ? ` — ${hint('5')}` : ''}`}</SelectItem>
+                   <SelectItem value="6">{`6 Gang${hint('6') ? ` — ${hint('6')}` : ''}`}</SelectItem>
+                   <SelectItem value="7">{`7 Gang${hint('7') ? ` — ${hint('7')}` : ''}`}</SelectItem>
+                   <SelectItem value="8">{`8 Gang${hint('8') ? ` — ${hint('8')}` : ''}`}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -475,7 +501,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
               <ModelAutocomplete
                 value={model}
                 onChange={setModel}
-                category={switchType === 'mini' ? 'mini_switch' : 'touch_switch'}
+                category={familyKey ? 'mini_switch' : switchType === 'mini' ? 'mini_switch' : 'touch_switch'}
                 brand={brand}
                 placeholder="Enter or select model number"
               />

@@ -272,7 +272,7 @@ export default function DeviceManager({ rooms, devices, onDevicesChange, isEditM
         />
 
         {/* products from the price sheet that were given a Section: listed under the tab they belong to */}
-        {activeTab !== 'add-new' && activeTab !== 'custom' && (
+        {activeTab !== 'add-new' && activeTab !== 'custom' && activeTab !== 'switches' && (
           <SectionProducts
             section={activeTab}
             rooms={rooms}

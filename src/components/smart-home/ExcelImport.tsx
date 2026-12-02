@@ -76,7 +76,12 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
       { Category: 'intercom', Protocol: 'wifi', Gang: '', Type: 'wireless', 'Unit Price': 650.0 },
       { Category: 'camera', Protocol: 'wifi', Gang: '', Type: '', 'Unit Price': 800.0 },
       // a product the app does not know yet: "Section" says in which quotation tab it is listed
-      { Category: 'Video Doorbell Pro', Protocol: 'wifi', Gang: '', Type: 'wireless', 'Unit Price': 1200.0, Section: 'access-control' }
+      { Category: 'Video Doorbell Pro', Protocol: 'wifi', Gang: '', Type: 'wireless', 'Unit Price': 1200.0, Section: 'access-control' },
+      // a new switch family: Section = switches puts it in the "Switch Type" dropdown of the quotation
+      { Category: 'Mechanical Light Switch', Protocol: 'zigbee', Gang: '1', Type: '', 'Unit Price': 350.0, Section: 'switches' },
+      { Category: 'Mechanical Light Switch', Protocol: 'wifi', Gang: '1', Type: '', 'Unit Price': 330.0, Section: 'switches' },
+      { Category: 'Mechanical Shutter Switch', Protocol: 'zigbee', Gang: '1', Type: '', 'Unit Price': 380.0, Section: 'switches' },
+      { Category: 'Mechanical Shutter Switch', Protocol: 'wifi', Gang: '1', Type: '', 'Unit Price': 360.0, Section: 'switches' }
     ];
 
     const ws = XLSX.utils.json_to_sheet(templateData);
@@ -358,7 +363,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
               <li><strong>Gang</strong>: Switch gang count (1, 2, 3, 4) - for switches only</li>
               <li><strong>Type</strong>: the device type / variant for ANY product, not only intercom (lan, wireless, flat, concave, wall_mount, ceiling_mount, doorbell ...) - optional</li>
               <li><strong>Unit Price</strong>: Price in EGP</li>
-              <li><strong>Section</strong> (optional, new products only): the quotation tab where the product appears - switches, shading, smart-plugs, ir-remotes, sensors, valves, access-control, cctv-security, central-control, hubs, networking, cables or custom. Empty = custom.</li>
+              <li><strong>Section</strong> (optional, new products only): the quotation tab where the product appears - switches, shading, smart-plugs, ir-remotes, sensors, valves, access-control, cctv-security, central-control, hubs, networking, cables or custom. Empty = custom. A product with Section = switches is offered in the Switch Type dropdown of the Switches tab.</li>
             </ul>
             <p className="text-sm mt-2">Download the template to see the exact format.</p>
           </AlertDescription>

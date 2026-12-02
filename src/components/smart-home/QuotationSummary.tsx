@@ -148,7 +148,7 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
   const SWITCH_CATEGORIES = ['mini_switch', 'mini_shutter_switch', 'touch_switch', 'touch_shutter_switch'];
   const getDeviceDetails = (device: Device): string => {
     const parts: string[] = [];
-    if (device.gang && SWITCH_CATEGORIES.includes(device.category)) parts.push(`${device.gang} Gang`);
+    if (device.gang && (SWITCH_CATEGORIES.includes(device.category) || device.category === 'custom_device')) parts.push(`${device.gang} Gang`);
     if (device.intercom_type && device.category !== 'intercom') parts.push(typeLabel(device.intercom_type));
     return parts.join(' · ');
   };

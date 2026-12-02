@@ -21,7 +21,10 @@ interface CustomDevicesSectionProps {
   refreshKey?: number;
 }
 
+import { useSheetProducts } from '@/hooks/useSheetProducts';
+
 export default function CustomDevicesSection({ rooms, devices, onDevicesChange, defaultProtocol, isEditMode = false, refreshKey = 0 }: CustomDevicesSectionProps) {
+  const sheetSwitches = useSheetProducts('switches', refreshKey);
   const [roomId, setRoomId] = useState<string>('unassigned');
   const [customName, setCustomName] = useState('');
   const [customDescription, setCustomDescription] = useState('');
@@ -35,7 +38,9 @@ export default function CustomDevicesSection({ rooms, devices, onDevicesChange, 
   const [customType, setCustomType] = useState('');
   const { toast } = useToast();
 
-  const customDevices = devices.filter(d => d.category === 'custom_device');
+  // products the price sheet places in the Switches tab are handled there (Switch Type dropdown)
+  const switchFamilies = new Set(sheetSwitches.products.map((p) => p.key));
+  const customDevices = devices.filter(d => d.category === 'custom_device' && !switchFamilies.has(String(d.custom_name ?? '').trim().toLowerCase()));
 
   useEffect(() => {
     loadCustomDeviceTemplates();
@@ -44,7 +49,7 @@ export default function CustomDevicesSection({ rooms, devices, onDevicesChange, 
   const loadCustomDeviceTemplates = async () => {
     try {
       const allPrices = await devicePricesApi.getAll();
-      const customTemplates = allPrices.filter(p => p.category === 'custom_device' && p.device_name);
+      const customTemplates = allPrices.filter(p => p.category === 'custom_device' && p.device_name && p.section !== 'switches');
       setSavedTemplates(customTemplates);
     } catch (error) {
       console.error('Error loading custom device templates:', error);
