@@ -18,6 +18,7 @@ interface Props {
   onDevicesChange: (devices: Device[]) => void;
   isEditMode?: boolean;
   refreshKey?: number;
+  title?: string;
 }
 
 const key = (n?: string | null) => String(n ?? '').trim().toLowerCase();
@@ -26,7 +27,7 @@ const key = (n?: string | null) => String(n ?? '').trim().toLowerCase();
  * Products that came from the price sheet with a "Section" (a product the app has no built-in form for).
  * They are listed here, inside the tab of their section: pick the product, then its type, and add it.
  */
-export default function SectionProducts({ section, rooms, devices, onDevicesChange, isEditMode = false, refreshKey = 0 }: Props) {
+export default function SectionProducts({ section, rooms, devices, onDevicesChange, isEditMode = false, refreshKey = 0, title = 'More products in this section' }: Props) {
   const { toast } = useToast();
   const [rows, setRows] = useState<DevicePrice[]>([]);
   const [product, setProduct] = useState('');
@@ -110,7 +111,7 @@ export default function SectionProducts({ section, rooms, devices, onDevicesChan
   return (
     <Card className="mt-6">
       <CardHeader>
-        <CardTitle>More products in this section</CardTitle>
+        <CardTitle>{title}</CardTitle>
         <CardDescription>Products from your price list that belong here</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

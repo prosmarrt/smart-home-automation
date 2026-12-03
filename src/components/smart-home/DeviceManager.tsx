@@ -282,6 +282,30 @@ export default function DeviceManager({ rooms, devices, onDevicesChange, isEditM
             refreshKey={refreshKey}
           />
         )}
+
+        {/* Central Control has two sections of its own */}
+        {activeTab === 'central-control' && (
+          <>
+            <SectionProducts
+              section="alexa-devices"
+              title="Alexa Devices"
+              rooms={rooms}
+              devices={devices}
+              onDevicesChange={onDevicesChange}
+              isEditMode={isEditMode}
+              refreshKey={refreshKey}
+            />
+            <SectionProducts
+              section="central-control-screens"
+              title="Central Control Screens"
+              rooms={rooms}
+              devices={devices}
+              onDevicesChange={onDevicesChange}
+              isEditMode={isEditMode}
+              refreshKey={refreshKey}
+            />
+          </>
+        )}
       </CardContent>
     </Card>
   );

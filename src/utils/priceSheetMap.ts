@@ -76,7 +76,7 @@ export interface RawPriceRow { category: unknown; protocol: unknown; gang: unkno
 /** Tabs of the quotation Device Management screen a new product can be listed in. */
 export const SECTION_KEYS = [
   'switches', 'shading', 'smart-plugs', 'ir-remotes', 'sensors', 'valves', 'access-control',
-  'cctv-security', 'central-control', 'hubs', 'networking', 'cables', 'custom',
+  'cctv-security', 'central-control', 'alexa-devices', 'central-control-screens', 'hubs', 'networking', 'cables', 'custom',
 ] as const;
 const SECTION_ALIASES: Record<string, (typeof SECTION_KEYS)[number]> = {
   switch: 'switches', light: 'switches', lights: 'switches', lighting: 'switches', light_switches: 'switches',
@@ -87,6 +87,8 @@ const SECTION_ALIASES: Record<string, (typeof SECTION_KEYS)[number]> = {
   access: 'access-control', access_control: 'access-control', intercom: 'access-control', lock: 'access-control', locks: 'access-control',
   cctv: 'cctv-security', security: 'cctv-security', cctv_security: 'cctv-security', camera: 'cctv-security', cameras: 'cctv-security',
   central: 'central-control', central_control: 'central-control', control: 'central-control',
+  alexa: 'alexa-devices', alexa_devices: 'alexa-devices', echo: 'alexa-devices', echo_devices: 'alexa-devices',
+  central_control_screens: 'central-control-screens', control_screens: 'central-control-screens', screens: 'central-control-screens', central_screens: 'central-control-screens',
   hub: 'hubs', hubs: 'hubs', network: 'networking', networking: 'networking', cable: 'cables', cables: 'cables',
   custom: 'custom', other: 'custom', others: 'custom',
 };
@@ -97,6 +99,8 @@ export function normalizeSection(v: unknown): string | undefined {
   if ((SECTION_KEYS as readonly string[]).includes(t.replace(/_/g, '-'))) return t.replace(/_/g, '-');
   if (SECTION_ALIASES[t]) return SECTION_ALIASES[t];
   // free text such as "Switch Type", "Light Switches", "Smart Switch": go by the key word (network before switch: "network switch")
+  if (/alexa|echo/.test(t)) return 'alexa-devices';
+  if (/screen/.test(t)) return 'central-control-screens';
   if (/network|router|access_point/.test(t)) return 'networking';
   if (/switch/.test(t)) return 'switches'; // "Switch Type", "Shutter Switch" ... all go to the Switch Type dropdown
   if (/shad|curtain|blind|shutter/.test(t)) return 'shading';

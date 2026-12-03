@@ -46,6 +46,12 @@ interface ImportResults {
 }
 
 const norm = (v: unknown) => String(v ?? '').trim().toLowerCase();
+const SECTION_NAME: Record<string, string> = {
+  switches: 'Switches', shading: 'Shading', 'smart-plugs': 'Smart Plugs', 'ir-remotes': 'IR Remotes', sensors: 'Sensors',
+  valves: 'Valves', 'access-control': 'Access Control', 'cctv-security': 'CCTV & Security', 'central-control': 'Central Control',
+  'alexa-devices': 'Central Control (Alexa Devices)', 'central-control-screens': 'Central Control (Control Screens)',
+  hubs: 'Hubs', networking: 'Networking', cables: 'Cables', custom: 'Custom',
+};
 const sameMoney = (a: number, b: number) => Math.abs(Number(a) - Number(b)) < 0.005;
 const fmtMoney = (n: number) => Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
@@ -77,6 +83,9 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
       { Category: 'camera', Protocol: 'wifi', Gang: '', Type: '', 'Unit Price': 800.0 },
       // a product the app does not know yet: "Section" says in which quotation tab it is listed
       { Category: 'Video Doorbell Pro', Protocol: 'wifi', Gang: '', Type: 'wireless', 'Unit Price': 1200.0, Section: 'access-control' },
+      // Central Control has two sections of its own: alexa-devices and central-control-screens
+      { Category: 'Echo Show 5', Protocol: 'wifi', Gang: '', Type: '', 'Unit Price': 3500.0, Section: 'alexa-devices' },
+      { Category: 'Wall Control Screen 8', Protocol: 'wifi', Gang: '', Type: '', 'Unit Price': 9000.0, Section: 'central-control-screens' },
       // a new switch family: Section = switches puts it in the "Switch Type" dropdown of the quotation
       { Category: 'Mechanical Light Switch', Protocol: 'zigbee', Gang: '1', Type: '', 'Unit Price': 350.0, Section: 'switches' },
       { Category: 'Mechanical Light Switch', Protocol: 'wifi', Gang: '1', Type: '', 'Unit Price': 330.0, Section: 'switches' },
@@ -94,7 +103,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
       { wch: 10 },
       { wch: 18 },
       { wch: 15 },
-      { wch: 18 }
+      { wch: 24 }
     ];
 
     XLSX.writeFile(wb, 'Smart_Home_Pricing_Template.xlsx');
@@ -149,6 +158,8 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
 
       const errors: string[] = [];
       const warnings: string[] = [];
+      const announced = new Set<string>();
+      const notes: string[] = []; // where each new product will appear
       const items = new Map<string, PlanItem>(); // by configuration: a repeated row in the sheet replaces the earlier one
       const seen = new Map<string, { row: number; price: number }>();
 
@@ -167,7 +178,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
           variant: row.type ?? row.intercom_type ?? row.variant, // "Type" is the column name; old sheets with "Intercom Type" still work
           price: row.unit_price ?? row.price,
           cost: row.cost_price ?? row.cost,
-          section: row.section,
+          section: row.section ?? row.category_section ?? row.tab ?? row.section_name,
         });
         if (typeof mapped === 'string') {
           errors.push(`Row ${rowNum}: ${mapped}`);
@@ -191,7 +202,17 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
           mapped.gang ? `${mapped.gang} gang` : '',
           mapped.intercom_type,
         ].filter(Boolean).join(' / ');
-        if (mapped.isNew) warnings.push(`Row ${rowNum}: "${mapped.device_name}" is a new product - it is added to the price list as a Custom device. Add it to a quotation from Devices > Custom > saved templates.`);
+        if (mapped.isNew && mapped.device_name && !announced.has(norm(mapped.device_name))) {
+          announced.add(norm(mapped.device_name));
+          const sec = mapped.section;
+          if (sec === 'switches') {
+            notes.push(`"${mapped.device_name}" is a new product: it will appear in the Switch Type dropdown of the Switches tab.`);
+          } else if (sec && sec !== 'custom') {
+            notes.push(`"${mapped.device_name}" is a new product: it will appear in the ${SECTION_NAME[sec] ?? sec} tab, in "More products in this section".`);
+          } else {
+            notes.push(`"${mapped.device_name}" is a new product with no Section, so it goes to the Custom tab. Write a Section in the sheet (for example networking or switches) to place it in its own tab.`);
+          }
+        }
 
         let item: PlanItem;
         if (!cur) {
@@ -199,7 +220,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
         } else {
           const priceSame = sameMoney(cur.unit_price, mapped.unit_price);
           const costSame = (mapped.cost_price == null || sameMoney(Number(cur.cost_price ?? 0), mapped.cost_price))
-            && (mapped.section == null || mapped.section === cur.section); // a new Section also counts as a change
+            && (mapped.section == null || mapped.section === cur.section) // a new Section also counts as a change;
           const kind: PlanItem['kind'] = !priceSame
             ? (mapped.unit_price > Number(cur.unit_price) ? 'increase' : 'decrease')
             : costSame ? 'unchanged' : 'cost';
@@ -210,7 +231,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
 
       const list = [...items.values()];
       setPlanErrors(errors);
-      setPlanWarnings(warnings);
+      setPlanWarnings([...notes, ...warnings]);
       setScope('list');
       setQuotationId('');
       setPlan(list);
@@ -363,7 +384,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
               <li><strong>Gang</strong>: Switch gang count (1, 2, 3, 4) - for switches only</li>
               <li><strong>Type</strong>: the device type / variant for ANY product, not only intercom (lan, wireless, flat, concave, wall_mount, ceiling_mount, doorbell ...) - optional</li>
               <li><strong>Unit Price</strong>: Price in EGP</li>
-              <li><strong>Section</strong> (optional, new products only): the quotation tab where the product appears - switches, shading, smart-plugs, ir-remotes, sensors, valves, access-control, cctv-security, central-control, hubs, networking, cables or custom. Empty = custom. A product with Section = switches is offered in the Switch Type dropdown of the Switches tab.</li>
+              <li><strong>Section</strong> (optional, new products only): the quotation tab where the product appears - switches, shading, smart-plugs, ir-remotes, sensors, valves, access-control, cctv-security, central-control, alexa-devices, central-control-screens, hubs, networking, cables or custom. Empty = custom. A product with Section = switches is offered in the Switch Type dropdown of the Switches tab.</li>
             </ul>
             <p className="text-sm mt-2">Download the template to see the exact format.</p>
           </AlertDescription>
@@ -495,7 +516,8 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
             <p className="text-sm">Every row is already in the price list with the same price. There is nothing to import.</p>
           )}
 
-          <DialogFooter>
+          <DialogFooter className="sticky bottom-0 -mx-6 -mb-6 border-t bg-background px-6 py-3 sm:items-center">
+            <span className="mr-auto text-xs text-muted-foreground">Nothing is saved until you press Import.</span>
             <Button variant="outline" onClick={() => setPlan(null)} disabled={applying}>Cancel</Button>
             <Button onClick={applyImport} disabled={applying || nothingToDo || needsQuotation}>
               {applying ? 'Importing...' : 'Import'}

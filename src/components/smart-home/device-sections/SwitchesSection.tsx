@@ -57,6 +57,9 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
     [switchType, protocol, refreshKey]
   );
 
+  // the saved category label may carry a gang ("Touch Light Switch 1 Gang"); the gang has its own dropdown
+  const plainLabel = (text: string) => text.replace(/\s*[-–]?\s*(?:\d+|one|two|three|four)\s*(?:g|gang)\b/gi, '').trim();
+
   // price hint next to each gang option
   const hint = (g: SwitchGang): string | null => {
     if (!familyKey) return fmtFor(category, protocol, g);
@@ -186,7 +189,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
       setDescription('');
       setDeviceType('');
       
-      const deviceName = familyKey ? familyName : getLabel(category);
+      const deviceName = familyKey ? familyName : plainLabel(getLabel(category));
       
       toast({
         title: 'Success',
@@ -398,8 +401,8 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="mini">{getLabel('mini_switch')}</SelectItem>
-                  <SelectItem value="touch">{getLabel('touch_switch')}</SelectItem>
+                  <SelectItem value="mini">{plainLabel(getLabel('mini_switch'))}</SelectItem>
+                  <SelectItem value="touch">{plainLabel(getLabel('touch_switch'))}</SelectItem>
                   {sheet.products.map((p) => (
                     <SelectItem key={p.key} value={`x:${p.key}`}>{p.name}</SelectItem>
                   ))}
