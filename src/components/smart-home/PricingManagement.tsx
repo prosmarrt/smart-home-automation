@@ -11,6 +11,7 @@ import { Save, Trash2, Edit, X, FileSpreadsheet, History, CheckCircle, Printer, 
 import { Checkbox } from '@/components/ui/checkbox';
 import ExcelImport from './ExcelImport';
 import DatabaseUsageDialog, { type DatabaseUsageView } from './DatabaseUsageDialog';
+import ClearPriceListDialog from './ClearPriceListDialog';
 import CategoryLabelCustomizer from './CategoryLabelCustomizer';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 
@@ -84,6 +85,7 @@ export default function PricingManagement() {
   const [showCategoryCustomizer, setShowCategoryCustomizer] = useState(false);
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [usageView, setUsageView] = useState<DatabaseUsageView | null>(null);
+  const [showClear, setShowClear] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -568,6 +570,14 @@ export default function PricingManagement() {
                   <Gauge className="w-4 h-4 mr-2" />
                   Remaining Limit
                 </Button>
+                <Button
+                  variant="outline"
+                  className="text-destructive border-destructive/50 hover:bg-destructive/10"
+                  onClick={() => setShowClear(true)}
+                >
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  Clear Price List
+                </Button>
               </div>
             )}
           </div>
@@ -1049,6 +1059,8 @@ export default function PricingManagement() {
         open={showCategoryCustomizer} 
         onOpenChange={setShowCategoryCustomizer} 
       />
+
+      <ClearPriceListDialog open={showClear} onOpenChange={setShowClear} onCleared={loadPrices} />
 
       <DatabaseUsageDialog
         open={usageView !== null}

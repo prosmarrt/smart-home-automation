@@ -3,6 +3,7 @@ import type { Room, Device, ClientInfo, DevicePrice, DeviceCategory, Protocol, S
 import { priceHistoryApi } from './priceHistoryApi';
 import { priceApprovalsApi } from './priceApprovalsApi';
 import { withRetry, isTransientError } from '@/utils/retry';
+import { typeOf } from '@/utils/priceSheetMap';
 
 export { priceApprovalsApi };
 
@@ -499,6 +500,17 @@ export const devicePricesApi = {
       .eq('id', id);
 
     if (error) throw error;
+  },
+
+  /** Delete EVERY row of the price list (admin only). Quotations keep the prices they already have. Returns how many rows went. */
+  async deleteAll(): Promise<number> {
+    const { error, count } = await supabase
+      .from('device_prices')
+      .delete({ count: 'exact' })
+      .not('id', 'is', null);
+
+    if (error) throw error;
+    return count ?? 0;
   },
 
   async submitForApproval(price: Omit<DevicePrice, 'id' | 'created_at' | 'updated_at'>, reason?: string): Promise<void> {
@@ -1195,23 +1207,42 @@ export const quotationsApi = {
     const quotation = await this.getById(quotationId);
     if (!quotation) throw new Error('Quotation not found');
 
-    // Get current device prices and update quotation devices
-    const updatedDevices = await Promise.all(
-      quotation.devices_data.map(async (device) => {
-        const currentPrice = await devicePricesApi.getPrice(
-          device.category,
-          device.protocol,
-          device.gang,
-          device.intercom_type
-        );
-        
-        return {
-          ...device,
-          unit_price: currentPrice || device.unit_price,
-          total_price: (currentPrice || device.unit_price) * device.quantity
-        };
-      })
-    );
+    // Re-price every device from the current price list (loaded once).
+    // Custom products all share the category "custom_device", so they are matched by name -
+    // matching by category alone used to take the newest custom product's price for every one of them.
+    const allPrices = await devicePricesApi.getAll();
+    const lc = (v: unknown) => String(v ?? '').trim().toLowerCase();
+    const currentPriceOf = (device: Quotation['devices_data'][number]): number | null => {
+      const isCustom = device.category === 'custom_device';
+      const name = lc(device.custom_name ?? device.device_name);
+      const rows = allPrices.filter((p) => {
+        if (p.category !== device.category) return false;
+        if (isCustom && (!p.device_name || lc(p.device_name) !== name)) return false;
+        if (device.protocol != null && p.protocol !== device.protocol) return false;
+        if (device.gang != null && p.gang !== device.gang) return false;
+        if (device.intercom_type != null) {
+          // a custom price row stores its name in front of the type ("smart_dimmer_lan"); typeOf strips that
+          const pType = isCustom ? typeOf(p) : String(p.intercom_type ?? '');
+          if (lc(pType) !== lc(device.intercom_type)) return false;
+        }
+        return Number(p.unit_price) > 0;
+      });
+      if (rows.length === 0) return null;
+      rows.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+      return Number(rows[0].unit_price);
+    };
+
+    const updatedDevices = quotation.devices_data.map((device) => {
+      const currentPrice = currentPriceOf(device);
+      const unitPrice = currentPrice ?? device.unit_price;
+      // CAT6 cable is priced per meter: cable_length is the quantity, not the quantity column
+      const qty = device.category === 'cat6_cable' && device.cable_length ? device.cable_length : device.quantity;
+      return {
+        ...device,
+        unit_price: unitPrice,
+        total_price: unitPrice * qty
+      };
+    });
 
     // Recalculate totals
     const subtotal = updatedDevices.reduce((sum, device) => sum + device.total_price, 0);
@@ -1232,7 +1263,7 @@ export const quotationsApi = {
     
     const vatAmount = (totalBeforeVat * quotation.vat_percentage) / 100;
     const totalAmount = totalBeforeVat + vatAmount;
-    const remainingBalance = totalAmount - quotation.total_paid;
+    const remainingBalance = totalAmount - (quotation.total_paid || 0);
 
     // Update quotation with new prices and totals
     const { data, error } = await supabase
