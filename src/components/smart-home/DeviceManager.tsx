@@ -46,19 +46,19 @@ export default function DeviceManager({ rooms, devices, onDevicesChange, isEditM
 
   const tabs = [
     { value: 'add-new', label: 'Add New Device', icon: Plus, count: null },
-    { value: 'switches', label: 'Switches', icon: Zap, count: getDeviceCount(['mini_switch', 'touch_switch', 'smart_switch']) },
+    { value: 'switches', label: 'Switches', icon: Zap, count: getDeviceCount(['mini_switch', 'touch_switch']) },
     { value: 'shading', label: 'Shading', icon: Blinds, count: getDeviceCount(['shutter_switch', 'mini_shutter_switch', 'smart_shutter_switch', 'touch_shutter_switch', 'curtain_switch', 'curtain_motor', 'curtain_rail', 'roller_blind_motor']) },
     { value: 'smart-plugs', label: 'Smart Plugs', icon: Plug, count: getDeviceCount(['smart_plug']) },
     { value: 'ir-remotes', label: 'IR Remotes', icon: Radio, count: getDeviceCount(['ir_remote']) },
-    { value: 'sensors', label: 'Sensors', icon: Radio, count: getDeviceCount(['motion_sensor', 'door_sensor', 'water_leak_sensor', 'temperature_sensor', 'smoke_detector']) },
+    { value: 'sensors', label: 'Sensors', icon: Radio, count: getDeviceCount(['motion_sensor', 'presence_sensor', 'water_leak_sensor', 'smoke_sensor', 'gas_sensor']) },
     { value: 'valves', label: 'Valves', icon: Droplets, count: getDeviceCount(['water_valve', 'gas_valve']) },
-    { value: 'access-control', label: 'Access Control', icon: Shield, count: getDeviceCount(['smart_lock', 'fingerprint_lock', 'face_recognition', 'card_reader', 'intercom']) },
-    { value: 'cctv-security', label: 'CCTV & Security', icon: Shield, count: getDeviceCount(['ip_camera', 'nvr', 'dvr', 'ptz_camera', 'doorbell_camera']) },
-    { value: 'central-control', label: 'Central Control', icon: Monitor, count: getDeviceCount(['central_control_panel', 'scene_panel']) },
-    { value: 'hubs', label: 'Hubs', icon: Server, count: getDeviceCount(['zigbee_hub', 'matter_hub', 'gateway']) },
-    { value: 'networking', label: 'Networking', icon: Wifi, count: getDeviceCount(['router', 'switch', 'access_point', 'poe_switch', 'mesh_wifi']) },
-    { value: 'cables', label: 'Cables', icon: Cable, count: getDeviceCount(['cat6_cable', 'cat6a_cable', 'fiber_cable', 'hdmi_cable', 'power_cable']) },
-    { value: 'custom', label: 'Custom', icon: Package, count: getDeviceCount(['custom']) }
+    { value: 'access-control', label: 'Access Control', icon: Shield, count: getDeviceCount(['smart_lock', 'intercom']) },
+    { value: 'cctv-security', label: 'CCTV & Security', icon: Shield, count: getDeviceCount(['camera', 'wifi_camera', 'nvr', 'hdd', 'memory_card', 'bracket', 'cctv_security']) },
+    { value: 'central-control', label: 'Central Control', icon: Monitor, count: getDeviceCount(['central_control', 'voice_assistant']) },
+    { value: 'hubs', label: 'Hubs', icon: Server, count: getDeviceCount(['zigbee_hub', 'matter_hub']) },
+    { value: 'networking', label: 'Networking', icon: Wifi, count: getDeviceCount(['access_point', 'repeater', 'mesh_wifi', 'network_switch', 'networking']) },
+    { value: 'cables', label: 'Cables', icon: Cable, count: getDeviceCount(['cat6_cable']) },
+    { value: 'custom', label: 'Custom', icon: Package, count: getDeviceCount(['custom_device', 'custom']) }
   ];
 
   return (

@@ -20,16 +20,18 @@ export function calculateQuotationTotals(
   discountType: 'percentage' | 'fixed' | null,
   discountValue: number
 ): QuotationCalculation {
+  // CAT6 cable is priced per meter: cable_length is the quantity, not the quantity column (which stays 1)
+  const effectiveQuantity = (device: Device): number =>
+    device.category === 'cat6_cable' && device.cable_length ? device.cable_length : (device.quantity || 1);
+
   // Calculate devices subtotal (without VAT)
   const devicesSubtotal = devices.reduce((sum, device) => {
-    const price = device.unit_price || 0;
-    const quantity = device.quantity || 1;
-    return sum + (price * quantity);
+    return sum + (device.unit_price || 0) * effectiveQuantity(device);
   }, 0);
 
   // Distribute commissioning and installation pro-rata across devices
   const devicesWithDistribution = devices.map(device => {
-    const deviceSubtotal = (device.unit_price || 0) * (device.quantity || 1);
+    const deviceSubtotal = (device.unit_price || 0) * effectiveQuantity(device);
     const deviceRatio = devicesSubtotal > 0 ? deviceSubtotal / devicesSubtotal : 0;
     
     return {
@@ -42,9 +44,7 @@ export function calculateQuotationTotals(
 
   // Calculate total with VAT
   const devicesTotal = devicesWithDistribution.reduce((sum, device) => {
-    const price = device.unit_price || 0;
-    const quantity = device.quantity || 1;
-    const subtotal = price * quantity;
+    const subtotal = (device.unit_price || 0) * effectiveQuantity(device);
     const vat = subtotal * ((device.vat_rate || 0) / 100);
     return sum + subtotal + vat;
   }, 0);

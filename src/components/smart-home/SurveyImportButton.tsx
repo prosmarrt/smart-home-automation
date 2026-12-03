@@ -7,7 +7,7 @@ import { loadPriceRows } from '@/utils/priceResolver';
 import type { ClientInfoSectionRef } from './ClientInfoSection';
 
 interface Props {
-  clientInfoRef: React.RefObject<ClientInfoSectionRef>;
+  clientInfoRef: React.RefObject<ClientInfoSectionRef | null>;
   /** Receives the finished quotation (rooms, devices, client). The page saves it as a Draft that waits for approval. */
   onImported: (built: BuiltQuotation) => Promise<void> | void;
   disabled?: boolean;

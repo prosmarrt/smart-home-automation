@@ -22,6 +22,7 @@ interface PDFExportOptions {
   isInvoice?: boolean;
   categoryLabels?: Record<string, string>;
   openInNewTab?: boolean;
+  targetWindow?: Window | null;
 }
 
 // Lazy load the PDF export module only when needed

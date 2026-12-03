@@ -76,7 +76,7 @@ export default function HomePage() {
     return savedTab || 'overview';
   });
   const [showBulkRoomDialog, setShowBulkRoomDialog] = useState(false);
-  const clientInfoRef = useRef<ClientInfoSectionRef>(null);
+  const clientInfoRef = useRef<ClientInfoSectionRef | null>(null);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { toast } = useToast();
   const { user, isAdmin, isLoading: authLoading } = useAuth();
