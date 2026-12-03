@@ -430,7 +430,8 @@ export async function exportToPDF({
   const pageHeight = doc.internal.pageSize.getHeight();
   let yPosition = 20;
 
-  const devicesSubtotal = devices.reduce((sum, d) => sum + (d.quantity * d.unit_price), 0);
+  // CAT6 cable is priced per meter: cable_length is the quantity, same as the room rows below
+  const devicesSubtotal = devices.reduce((sum, d) => sum + ((d.category === 'cat6_cable' && d.cable_length ? d.cable_length : d.quantity) * d.unit_price), 0);
   const vatAmount = devicesSubtotal * (vatPercentage / 100);
   const devicesTotalWithVAT = devicesSubtotal + vatAmount;
   const serviceFees = commissioningFee + visitFee + installationFee;
