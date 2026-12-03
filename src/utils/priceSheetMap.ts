@@ -95,7 +95,21 @@ export function normalizeSection(v: unknown): string | undefined {
   const t = slug(v);
   if (!t) return undefined;
   if ((SECTION_KEYS as readonly string[]).includes(t.replace(/_/g, '-'))) return t.replace(/_/g, '-');
-  return SECTION_ALIASES[t] ?? 'custom';
+  if (SECTION_ALIASES[t]) return SECTION_ALIASES[t];
+  // free text such as "Switch Type", "Light Switches", "Smart Switch": go by the key word (network before switch: "network switch")
+  if (/network|router|access_point/.test(t)) return 'networking';
+  if (/switch/.test(t)) return 'switches'; // "Switch Type", "Shutter Switch" ... all go to the Switch Type dropdown
+  if (/shad|curtain|blind|shutter/.test(t)) return 'shading';
+  if (/plug|socket/.test(t)) return 'smart-plugs';
+  if (/sensor/.test(t)) return 'sensors';
+  if (/valve/.test(t)) return 'valves';
+  if (/intercom|access|lock/.test(t)) return 'access-control';
+  if (/cctv|camera|secur/.test(t)) return 'cctv-security';
+  if (/central|panel/.test(t)) return 'central-control';
+  if (/hub|gateway/.test(t)) return 'hubs';
+  if (/cable|wire/.test(t)) return 'cables';
+  if (/\bir\b|^ir_|remote/.test(t)) return 'ir-remotes';
+  return 'custom';
 }
 
 /** Name shown to the user for a built-in category (the app calls the switches "Light" switches). */

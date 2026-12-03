@@ -501,6 +501,17 @@ export const devicePricesApi = {
     if (error) throw error;
   },
 
+  /** Delete EVERY row of the price list (admin only). Quotations keep the prices they already have. Returns how many rows went. */
+  async deleteAll(): Promise<number> {
+    const { error, count } = await supabase
+      .from('device_prices')
+      .delete({ count: 'exact' })
+      .not('id', 'is', null);
+
+    if (error) throw error;
+    return count ?? 0;
+  },
+
   async submitForApproval(price: Omit<DevicePrice, 'id' | 'created_at' | 'updated_at'>, reason?: string): Promise<void> {
     const userId = await getUserId();
 
