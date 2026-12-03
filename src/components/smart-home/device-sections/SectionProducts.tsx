@@ -19,6 +19,13 @@ interface Props {
   isEditMode?: boolean;
   refreshKey?: number;
   title?: string;
+  description?: string;
+  /** more section keys whose products belong in this list (older sheets used another key) */
+  sections?: string[];
+  /** devices added earlier through the old built-in forms: still listed here so they can be removed */
+  legacyFilter?: (d: Device) => boolean;
+  /** when set, the card is shown even with no products and tells the user how to add some */
+  emptyHint?: string;
 }
 
 const key = (n?: string | null) => String(n ?? '').trim().toLowerCase();
@@ -27,7 +34,11 @@ const key = (n?: string | null) => String(n ?? '').trim().toLowerCase();
  * Products that came from the price sheet with a "Section" (a product the app has no built-in form for).
  * They are listed here, inside the tab of their section: pick the product, then its type, and add it.
  */
-export default function SectionProducts({ section, rooms, devices, onDevicesChange, isEditMode = false, refreshKey = 0, title = 'More products in this section' }: Props) {
+export default function SectionProducts({
+  section, rooms, devices, onDevicesChange, isEditMode = false, refreshKey = 0,
+  title = 'More products in this section', description = 'Products from your price list that belong here',
+  sections, legacyFilter, emptyHint,
+}: Props) {
   const { toast } = useToast();
   const [rows, setRows] = useState<DevicePrice[]>([]);
   const [product, setProduct] = useState('');
@@ -39,14 +50,53 @@ export default function SectionProducts({ section, rooms, devices, onDevicesChan
   useEffect(() => {
     let live = true;
     devicePricesApi.getAll().then((all) => {
-      if (live) setRows(all.filter((r) => r.category === 'custom_device' && r.device_name && r.section === section));
+      if (live) setRows(all.filter((r) => r.category === 'custom_device' && r.device_name && !!r.section && (sections ?? [section]).includes(r.section)));
     }).catch(() => { if (live) setRows([]); });
     return () => { live = false; };
   }, [section, refreshKey]);
 
   useEffect(() => { setProduct(''); setVariantId(''); setUnitPrice(0); }, [section]);
 
-  if (rows.length === 0) return null;
+  const remove = async (id: string) => {
+    try {
+      if (!isEditMode && !id.startsWith('temp-')) await devicesApi.delete(id);
+      onDevicesChange(devices.filter((d) => d.id !== id));
+    } catch {
+      toast({ title: 'Error', description: 'Failed to delete device.', variant: 'destructive' });
+    }
+  };
+
+  const legacy = legacyFilter ? devices.filter(legacyFilter) : [];
+
+  if (rows.length === 0) {
+    if (!emptyHint && legacy.length === 0) return null;
+    return (
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>{title}</CardTitle>
+          <CardDescription>{description}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {emptyHint && <p className="text-sm text-muted-foreground">{emptyHint}</p>}
+          {legacy.length > 0 && (
+            <div className="divide-y rounded-md border text-sm">
+              {legacy.map((d) => (
+                <div key={d.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                  <span>{d.device_name || d.custom_name} × {d.quantity}</span>
+                  <span className="flex items-center gap-2">
+                    {(d.unit_price * d.quantity).toLocaleString()} EGP
+                    <Button size="icon" variant="ghost" onClick={() => remove(d.id)}>
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    );
+  }
 
   const products = Array.from(new Map(rows.map((r) => [key(r.device_name), r.device_name as string])).entries())
     .sort((a, b) => a[1].localeCompare(b[1]));
@@ -68,7 +118,10 @@ export default function SectionProducts({ section, rooms, devices, onDevicesChan
 
   // devices of this quotation that were added from this section
   const names = new Set(rows.map((r) => key(r.device_name)));
-  const added = devices.filter((d) => d.category === 'custom_device' && names.has(key(d.custom_name)));
+  const added = [
+    ...devices.filter((d) => d.category === 'custom_device' && names.has(key(d.custom_name))),
+    ...legacy,
+  ];
 
   const add = async () => {
     if (!chosen) {
@@ -99,20 +152,12 @@ export default function SectionProducts({ section, rooms, devices, onDevicesChan
     }
   };
 
-  const remove = async (id: string) => {
-    try {
-      if (!isEditMode && !id.startsWith('temp-')) await devicesApi.delete(id);
-      onDevicesChange(devices.filter((d) => d.id !== id));
-    } catch {
-      toast({ title: 'Error', description: 'Failed to delete device.', variant: 'destructive' });
-    }
-  };
 
   return (
     <Card className="mt-6">
       <CardHeader>
         <CardTitle>{title}</CardTitle>
-        <CardDescription>Products from your price list that belong here</CardDescription>
+        <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -167,7 +212,7 @@ export default function SectionProducts({ section, rooms, devices, onDevicesChan
             {added.map((d) => (
               <div key={d.id} className="flex items-center justify-between gap-2 px-3 py-2">
                 <span>
-                  {d.custom_name}{d.intercom_type ? ` - ${typeLabel(d.intercom_type)}` : ''}{d.gang ? ` - ${d.gang} Gang` : ''} × {d.quantity}
+                  {d.custom_name || d.device_name}{d.intercom_type ? ` - ${typeLabel(d.intercom_type)}` : ''}{d.gang ? ` - ${d.gang} Gang` : ''} × {d.quantity}
                 </span>
                 <span className="flex items-center gap-2">
                   {(d.unit_price * d.quantity).toLocaleString()} EGP

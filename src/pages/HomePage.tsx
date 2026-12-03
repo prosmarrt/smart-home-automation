@@ -51,6 +51,7 @@ import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import logoImage from '/prosmart-logo.png';
 import BackendStatusBadge from '@/components/common/BackendStatusBadge';
+import ThemeSwitcher from '@/components/common/ThemeSwitcher';
 
 export default function HomePage() {
   const [searchParams] = useSearchParams();
@@ -791,6 +792,7 @@ export default function HomePage() {
             
             <div className="flex items-center gap-2">
               <BackendStatusBadge showLatency={true} />
+              <ThemeSwitcher />
 
               {/* Auto-save Status Indicator */}
               {editQuotationId && (

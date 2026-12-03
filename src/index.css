@@ -72,6 +72,31 @@ All colors MUST be HSL.
   }
 }
 
+/* Prosmart Blue: the light layout with the Prosmart brand blue (#10639f) as the main color on a soft blue page */
+@layer base {
+  .theme-prosmart {
+    --background: 207 55% 94%;
+    --foreground: 213 55% 14%;
+    --card: 0 0% 100%;
+    --card-foreground: 213 55% 14%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 213 55% 14%;
+    --primary: 205 82% 34%;
+    --primary-foreground: 0 0% 100%;
+    --primary-light: 205 82% 48%;
+    --secondary: 207 62% 88%;
+    --secondary-foreground: 213 55% 14%;
+    --muted: 207 45% 90%;
+    --muted-foreground: 211 25% 36%;
+    --accent: 76 60% 50%;
+    --accent-foreground: 0 0% 100%;
+    --border: 207 38% 78%;
+    --input: 207 38% 78%;
+    --ring: 205 82% 34%;
+    --chart-1: 205 82% 34%;
+  }
+}
+
 @layer base {
   * {
     @apply border-border;

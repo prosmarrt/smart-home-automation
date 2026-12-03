@@ -1,3 +1,4 @@
+import { withExtraBrands } from '@/utils/deviceBrands';
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,7 +38,7 @@ export default function SmartPlugsSection({
   const { toast } = useToast();
 
   // Common smart plug brands
-  const plugBrands = [
+  const plugBrands = withExtraBrands([
     'Aqara',
     'Sonoff',
     'Tuya',
@@ -47,7 +48,7 @@ export default function SmartPlugsSection({
     'Meross',
     'Gosund',
     'Other'
-  ];
+  ]);
 
   const smartPlugs = devices.filter(d => d.category === 'smart_plug');
 

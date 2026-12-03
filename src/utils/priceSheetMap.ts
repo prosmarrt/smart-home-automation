@@ -94,6 +94,11 @@ const SECTION_ALIASES: Record<string, (typeof SECTION_KEYS)[number]> = {
 };
 /** "Access Control" / "access_control" / "intercom" -> 'access-control'. Unknown text -> 'custom'. Empty -> undefined. */
 export function normalizeSection(v: unknown): string | undefined {
+  const r = normalizeSectionRaw(v);
+  return r === 'central-control' ? 'central-control-screens' : r; // the old combined tab no longer exists
+}
+
+function normalizeSectionRaw(v: unknown): string | undefined {
   const t = slug(v);
   if (!t) return undefined;
   if ((SECTION_KEYS as readonly string[]).includes(t.replace(/_/g, '-'))) return t.replace(/_/g, '-');

@@ -3,7 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
-import { Zap, Radio, Droplets, Wifi, Plug, Server, Cable, Package, Shield, Monitor, Plus, Blinds } from 'lucide-react';
+import { Zap, Radio, Droplets, Wifi, Plug, Server, Cable, Package, Shield, Monitor, Plus, Blinds, Speaker } from 'lucide-react';
 import type { Room, Device, Protocol } from '@/types/types';
 import SwitchesSection from './device-sections/SwitchesSection';
 import SmartPlugsSection from './device-sections/SmartPlugsSection';
@@ -16,7 +16,6 @@ import HubsSection from './device-sections/HubsSection';
 import NetworkingSection from './device-sections/NetworkingSection';
 import CablesSection from './device-sections/CablesSection';
 import CustomDevicesSection from './device-sections/CustomDevicesSection';
-import CentralControlSection from './device-sections/CentralControlSection';
 import ShadingSection from './device-sections/ShadingSection';
 import AddNewDeviceTab from './AddNewDeviceTab';
 import SectionProducts from './device-sections/SectionProducts';
@@ -28,6 +27,11 @@ interface DeviceManagerProps {
   onDevicesChange: (devices: Device[]) => void;
   isEditMode?: boolean;
 }
+
+// devices added before these two tabs existed (old built-in Central Control forms): still listed so they can be removed
+const cfgType = (d: Device) => (d.config as { type?: string } | undefined)?.type;
+const isLegacyAlexa = (d: Device) => d.category === 'voice_assistant' || (d.category === 'central_control' && cfgType(d) === 'alexa');
+const isLegacyScreen = (d: Device) => d.category === 'central_control' && cfgType(d) !== 'alexa';
 
 export default function DeviceManager({ rooms, devices, onDevicesChange, isEditMode = false }: DeviceManagerProps) {
   const [activeTab, setActiveTab] = useState('switches');
@@ -54,7 +58,8 @@ export default function DeviceManager({ rooms, devices, onDevicesChange, isEditM
     { value: 'valves', label: 'Valves', icon: Droplets, count: getDeviceCount(['water_valve', 'gas_valve']) },
     { value: 'access-control', label: 'Access Control', icon: Shield, count: getDeviceCount(['smart_lock', 'fingerprint_lock', 'face_recognition', 'card_reader', 'intercom']) },
     { value: 'cctv-security', label: 'CCTV & Security', icon: Shield, count: getDeviceCount(['ip_camera', 'nvr', 'dvr', 'ptz_camera', 'doorbell_camera']) },
-    { value: 'central-control', label: 'Central Control', icon: Monitor, count: getDeviceCount(['central_control_panel', 'scene_panel']) },
+    { value: 'alexa-devices', label: 'Alexa Devices', icon: Speaker, count: null },
+    { value: 'central-control-screens', label: 'Central Control Screens', icon: Monitor, count: null },
     { value: 'hubs', label: 'Hubs', icon: Server, count: getDeviceCount(['zigbee_hub', 'matter_hub', 'gateway']) },
     { value: 'networking', label: 'Networking', icon: Wifi, count: getDeviceCount(['router', 'switch', 'access_point', 'poe_switch', 'mesh_wifi']) },
     { value: 'cables', label: 'Cables', icon: Cable, count: getDeviceCount(['cat6_cable', 'cat6a_cable', 'fiber_cable', 'hdmi_cable', 'power_cable']) },
@@ -207,12 +212,32 @@ export default function DeviceManager({ rooms, devices, onDevicesChange, isEditM
             />
           </TabsContent>
 
-          <TabsContent value="central-control">
-            <CentralControlSection 
-              rooms={rooms} 
-              devices={devices} 
+          <TabsContent value="alexa-devices">
+            <SectionProducts
+              section="alexa-devices"
+              title="Alexa Devices"
+              description="Only the Alexa devices in your price list (the ones you have in stock)"
+              emptyHint="No Alexa devices in the price list yet. Add them to the price sheet with Section = alexa-devices and they appear here."
+              legacyFilter={isLegacyAlexa}
+              rooms={rooms}
+              devices={devices}
               onDevicesChange={onDevicesChange}
-              defaultProtocol={globalProtocol}
+              isEditMode={isEditMode}
+              refreshKey={refreshKey}
+            />
+          </TabsContent>
+
+          <TabsContent value="central-control-screens">
+            <SectionProducts
+              section="central-control-screens"
+              sections={['central-control-screens', 'central-control']}
+              title="Central Control Screens"
+              description="Every control screen in your price list"
+              emptyHint="No control screens in the price list yet. Add them to the price sheet with Section = central-control-screens and they appear here."
+              legacyFilter={isLegacyScreen}
+              rooms={rooms}
+              devices={devices}
+              onDevicesChange={onDevicesChange}
               isEditMode={isEditMode}
               refreshKey={refreshKey}
             />
@@ -272,7 +297,7 @@ export default function DeviceManager({ rooms, devices, onDevicesChange, isEditM
         />
 
         {/* products from the price sheet that were given a Section: listed under the tab they belong to */}
-        {activeTab !== 'add-new' && activeTab !== 'custom' && activeTab !== 'switches' && (
+        {!['add-new', 'custom', 'switches', 'alexa-devices', 'central-control-screens'].includes(activeTab) && (
           <SectionProducts
             section={activeTab}
             rooms={rooms}
@@ -281,30 +306,6 @@ export default function DeviceManager({ rooms, devices, onDevicesChange, isEditM
             isEditMode={isEditMode}
             refreshKey={refreshKey}
           />
-        )}
-
-        {/* Central Control has two sections of its own */}
-        {activeTab === 'central-control' && (
-          <>
-            <SectionProducts
-              section="alexa-devices"
-              title="Alexa Devices"
-              rooms={rooms}
-              devices={devices}
-              onDevicesChange={onDevicesChange}
-              isEditMode={isEditMode}
-              refreshKey={refreshKey}
-            />
-            <SectionProducts
-              section="central-control-screens"
-              title="Central Control Screens"
-              rooms={rooms}
-              devices={devices}
-              onDevicesChange={onDevicesChange}
-              isEditMode={isEditMode}
-              refreshKey={refreshKey}
-            />
-          </>
         )}
       </CardContent>
     </Card>

@@ -49,7 +49,7 @@ const norm = (v: unknown) => String(v ?? '').trim().toLowerCase();
 const SECTION_NAME: Record<string, string> = {
   switches: 'Switches', shading: 'Shading', 'smart-plugs': 'Smart Plugs', 'ir-remotes': 'IR Remotes', sensors: 'Sensors',
   valves: 'Valves', 'access-control': 'Access Control', 'cctv-security': 'CCTV & Security', 'central-control': 'Central Control',
-  'alexa-devices': 'Central Control (Alexa Devices)', 'central-control-screens': 'Central Control (Control Screens)',
+  'alexa-devices': 'Alexa Devices', 'central-control-screens': 'Central Control Screens',
   hubs: 'Hubs', networking: 'Networking', cables: 'Cables', custom: 'Custom',
 };
 const sameMoney = (a: number, b: number) => Math.abs(Number(a) - Number(b)) < 0.005;
@@ -207,6 +207,8 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
           const sec = mapped.section;
           if (sec === 'switches') {
             notes.push(`"${mapped.device_name}" is a new product: it will appear in the Switch Type dropdown of the Switches tab.`);
+          } else if (sec === 'alexa-devices' || sec === 'central-control-screens') {
+            notes.push(`"${mapped.device_name}" is a new product: it will appear in the dropdown of the ${SECTION_NAME[sec]} tab.`);
           } else if (sec && sec !== 'custom') {
             notes.push(`"${mapped.device_name}" is a new product: it will appear in the ${SECTION_NAME[sec] ?? sec} tab, in "More products in this section".`);
           } else {

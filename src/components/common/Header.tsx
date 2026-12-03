@@ -8,6 +8,7 @@ import { profileApi } from "@/db/api";
 import routes from "../../routes";
 import logoImage from "/prosmart-logo.png";
 import BackendStatusBadge from "./BackendStatusBadge";
+import ThemeSwitcher from "./ThemeSwitcher";
 
 const Header: React.FC = () => {
   const location = useLocation();
@@ -68,7 +69,7 @@ const HeaderContent: React.FC = () => {
   };
 
   return (
-    <header className="bg-white shadow-md sticky top-0 z-10">
+    <header className="bg-card shadow-md sticky top-0 z-10">
       <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-16">
           <div className="flex items-center gap-2">
@@ -84,13 +85,15 @@ const HeaderContent: React.FC = () => {
               />
               <span className="text-xl font-bold text-[#10639fff]">Prosmart Egypt</span>
             </Link>
-            <div className="md:hidden">
+            <div className="md:hidden flex items-center gap-2">
               <BackendStatusBadge />
+              <ThemeSwitcher />
             </div>
           </div>
 
           <div className="hidden md:flex items-center space-x-4">
             <BackendStatusBadge showLatency={true} />
+            <ThemeSwitcher />
             {navigation.map((item) => (
               <Link
                 key={item.path}

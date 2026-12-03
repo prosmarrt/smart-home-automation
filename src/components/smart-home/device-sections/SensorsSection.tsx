@@ -1,3 +1,4 @@
+import { withExtraBrands } from '@/utils/deviceBrands';
 import { useState, useEffect } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -46,7 +47,7 @@ export default function SensorsSection({ rooms, devices, onDevicesChange, defaul
   );
 
   // Common sensor brands
-  const sensorBrands = [
+  const sensorBrands = withExtraBrands([
     'Aqara',
     'Sonoff',
     'Tuya',
@@ -55,7 +56,7 @@ export default function SensorsSection({ rooms, devices, onDevicesChange, defaul
     'Fibaro',
     'Neo Coolcam',
     'Other'
-  ];
+  ]);
 
   const sensorDevices = devices.filter(d => 
     d.category === 'gas_sensor' || 
