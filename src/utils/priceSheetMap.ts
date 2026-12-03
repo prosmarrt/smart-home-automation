@@ -152,8 +152,21 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
     gang = gang ?? gm[2];
   }
 
+  // Not a known product: it becomes a NEW product (custom_device template) with its own name, listed in its Section.
+  const makeNew = () => {
+    rec.category = 'custom_device'; rec.isNew = true;
+    rec.device_name = rawName.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').replace(/\b([a-z])/g, (c) => c.toUpperCase());
+    variant = variant ? `${name}_${variant}` : name;
+  };
+
+  // Alexa Devices and Central Control Screens are catalogs: every row there is its own product, whatever its name
+  // (without this, names starting with "alexa_echo" were forced into the old built-in voice assistant and merged)
+  const catalogSection = ['alexa-devices', 'central-control-screens'].includes(normalizeSection(r.section) ?? '');
+
   let m: RegExpMatchArray | null;
-  if ((m = name.match(/^bullet_camera_(\d)mp$/))) {
+  if (catalogSection) {
+    makeNew();
+  } else if ((m = name.match(/^bullet_camera_(\d)mp$/))) {
     rec.category = 'camera'; rec.camera_resolution = `${m[1]}mp`; rec.device_name = `Bullet Camera ${m[1]}MP`; protocol = 'wired';
   } else if ((m = name.match(/^(?:network_video_recorder|nvr)_(\d+)(?:port|ch)?$/))) {
     rec.category = 'nvr'; rec.nvr_channels = `${m[1]}ch`; protocol = 'wired';
@@ -193,11 +206,7 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
   } else if (KNOWN_KEYS.has(name)) {
     rec.category = name;
   } else {
-    // Not a known product: it becomes a NEW product (custom_device template). It then shows up in the price list and in
-    // every quotation under Devices > Custom (pick it from "saved templates").
-    rec.category = 'custom_device'; rec.isNew = true;
-    rec.device_name = rawName.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').replace(/\b([a-z])/g, (c) => c.toUpperCase());
-    variant = variant ? `${name}_${variant}` : name;
+    makeNew();
   }
 
   if (rec.category === 'custom_device') rec.section = normalizeSection(r.section); // only new / custom products are placed in a section
