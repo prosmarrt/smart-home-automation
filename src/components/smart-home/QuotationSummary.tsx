@@ -138,7 +138,7 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
     else if (device.category === 'nvr') label = `${getLabel('nvr')} (${device.hdd_capacity?.toUpperCase()})`;
     else if (device.category === 'hdd') label = `${getLabel('hdd')} (${device.hdd_capacity?.toUpperCase()})`;
     else if (device.category === 'memory_card') label = `${getLabel('memory_card')} (${device.memory_card_capacity?.toUpperCase()})`;
-    else if (device.category === 'cat6_cable') label = `${getLabel('cat6_cable')} (${device.cable_length}m)`;
+    else if (device.category === 'cat6_cable') label = `${getLabel('cat6_cable')} (${device.cable_length || device.quantity}m)`;
     else if (device.category === 'custom_device') label = device.custom_name || getLabel('custom_device');
     
     return label;

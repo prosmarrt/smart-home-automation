@@ -3,7 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
-import { Zap, Radio, Droplets, Wifi, Plug, Server, Cable, Package, Shield, Monitor, Plus, Blinds, Speaker, Bell, Lock } from 'lucide-react';
+import { Zap, Radio, Droplets, Wifi, Plug, Server, Package, Shield, Monitor, Plus, Blinds, Speaker, Bell, Lock } from 'lucide-react';
 import type { Room, Device, Protocol } from '@/types/types';
 import SwitchesSection from './device-sections/SwitchesSection';
 import SmartPlugsSection from './device-sections/SmartPlugsSection';
@@ -15,7 +15,6 @@ import SmartLockSection from './device-sections/SmartLockSection';
 import CCTVSecuritySection from './device-sections/CCTVSecuritySection';
 import HubsSection from './device-sections/HubsSection';
 import NetworkingSection from './device-sections/NetworkingSection';
-import CablesSection from './device-sections/CablesSection';
 import CustomDevicesSection from './device-sections/CustomDevicesSection';
 import ShadingSection from './device-sections/ShadingSection';
 import AddNewDeviceTab from './AddNewDeviceTab';
@@ -63,8 +62,7 @@ export default function DeviceManager({ rooms, devices, onDevicesChange, isEditM
     { value: 'alexa-devices', label: 'Alexa Devices', icon: Speaker, count: null },
     { value: 'central-control-screens', label: 'Central Control Screens', icon: Monitor, count: null },
     { value: 'hubs', label: 'Hubs', icon: Server, count: getDeviceCount(['zigbee_hub', 'matter_hub', 'gateway']) },
-    { value: 'networking', label: 'Networking', icon: Wifi, count: getDeviceCount(['router', 'switch', 'access_point', 'poe_switch', 'mesh_wifi']) },
-    { value: 'cables', label: 'Cables', icon: Cable, count: getDeviceCount(['cat6_cable', 'cat6a_cable', 'fiber_cable', 'hdmi_cable', 'power_cable']) },
+    { value: 'networking', label: 'Networking', icon: Wifi, count: getDeviceCount(['router', 'switch', 'access_point', 'poe_switch', 'mesh_wifi', 'cat6_cable', 'bracket', 'networking']) },
     { value: 'custom', label: 'Custom', icon: Package, count: getDeviceCount(['custom']) }
   ];
 
@@ -295,15 +293,6 @@ export default function DeviceManager({ rooms, devices, onDevicesChange, isEditM
             />
           </TabsContent>
 
-          <TabsContent value="cables">
-            <CablesSection 
-              rooms={rooms} 
-              devices={devices} 
-              onDevicesChange={onDevicesChange}
-              isEditMode={isEditMode}
-              refreshKey={refreshKey}
-            />
-          </TabsContent>
 
           <TabsContent value="custom">
             <CustomDevicesSection 
@@ -330,6 +319,7 @@ export default function DeviceManager({ rooms, devices, onDevicesChange, isEditM
         {!['add-new', 'custom', 'switches', 'alexa-devices', 'central-control-screens', 'intercom', 'smart-lock'].includes(activeTab) && (
           <SectionProducts
             section={activeTab}
+            sections={activeTab === 'networking' ? ['networking', 'cables'] : undefined}
             rooms={rooms}
             devices={devices}
             onDevicesChange={onDevicesChange}

@@ -76,7 +76,7 @@ export interface RawPriceRow { category: unknown; protocol: unknown; gang: unkno
 /** Tabs of the quotation Device Management screen a new product can be listed in. */
 export const SECTION_KEYS = [
   'switches', 'shading', 'smart-plugs', 'ir-remotes', 'sensors', 'valves', 'intercom', 'smart-lock',
-  'cctv-security', 'central-control', 'alexa-devices', 'central-control-screens', 'hubs', 'networking', 'cables', 'custom',
+  'cctv-security', 'central-control', 'alexa-devices', 'central-control-screens', 'hubs', 'networking', 'custom',
 ] as const;
 const SECTION_ALIASES: Record<string, (typeof SECTION_KEYS)[number]> = {
   switch: 'switches', light: 'switches', lights: 'switches', lighting: 'switches', light_switches: 'switches',
@@ -90,7 +90,7 @@ const SECTION_ALIASES: Record<string, (typeof SECTION_KEYS)[number]> = {
   central: 'central-control', central_control: 'central-control', control: 'central-control',
   alexa: 'alexa-devices', alexa_devices: 'alexa-devices', echo: 'alexa-devices', echo_devices: 'alexa-devices',
   central_control_screens: 'central-control-screens', control_screens: 'central-control-screens', screens: 'central-control-screens', central_screens: 'central-control-screens',
-  hub: 'hubs', hubs: 'hubs', network: 'networking', networking: 'networking', cable: 'cables', cables: 'cables',
+  hub: 'hubs', hubs: 'hubs', network: 'networking', networking: 'networking', cable: 'networking', cables: 'networking',
   custom: 'custom', other: 'custom', others: 'custom',
 };
 /** "Access Control" / "access_control" / "intercom" -> 'access-control'. Unknown text -> 'custom'. Empty -> undefined. */
@@ -99,6 +99,7 @@ export function normalizeSection(v: unknown): string | undefined {
   // the old combined tabs no longer exist: Central Control became two tabs, Access Control became Intercom + Smart Lock
   if (r === 'central-control') return 'central-control-screens';
   if (r === 'access-control') return 'intercom';
+  if (r === 'cables') return 'networking'; // cables are part of Networking
   return r;
 }
 
@@ -121,7 +122,7 @@ function normalizeSectionRaw(v: unknown): string | undefined {
   if (/cctv|camera|secur/.test(t)) return 'cctv-security';
   if (/central|panel/.test(t)) return 'central-control';
   if (/hub|gateway/.test(t)) return 'hubs';
-  if (/cable|wire/.test(t)) return 'cables';
+  if (/cable|wire/.test(t)) return 'networking';
   if (/\bir\b|^ir_|remote/.test(t)) return 'ir-remotes';
   return 'custom';
 }

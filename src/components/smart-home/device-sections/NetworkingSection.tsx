@@ -38,6 +38,9 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
     { category: 'networking', protocol: 'lan' },
   ], [refreshKey]);
 
+  // meters of a cable: cables added by the old Cables tab keep their length in cable_length (quantity 1); new ones use the quantity
+  const metersOf = (d: Device) => (d.category === 'cat6_cable' && d.cable_length ? d.cable_length : d.quantity);
+
   const networkingDevices = devices.filter(d => 
     d.category === 'access_point' || d.category === 'mesh_wifi' || 
     d.category === 'cat6_cable' || d.category === 'bracket' ||
@@ -161,13 +164,17 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
     if (newQuantity < 1) return;
 
     try {
+      const target = devices.find(d => d.id === id);
+      const patch: Partial<Device> = target && target.category === 'cat6_cable' && target.cable_length
+        ? { cable_length: newQuantity }
+        : { quantity: newQuantity };
       if (isEditMode) {
         const updatedDevices = devices.map(d => 
-          d.id === id ? { ...d, quantity: newQuantity } : d
+          d.id === id ? { ...d, ...patch } : d
         );
         onDevicesChange(updatedDevices);
       } else {
-        const updated = await devicesApi.update(id, { quantity: newQuantity });
+        const updated = await devicesApi.update(id, patch);
         onDevicesChange(devices.map(d => d.id === id ? updated : d));
       }
     } catch (error) {
@@ -438,16 +445,16 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
                         <Button
                           size="icon"
                           variant="outline"
-                          onClick={() => handleUpdateQuantity(device.id, device.quantity - 1)}
-                          disabled={device.quantity <= 1}
+                          onClick={() => handleUpdateQuantity(device.id, metersOf(device) - 1)}
+                          disabled={metersOf(device) <= 1}
                         >
                           -
                         </Button>
-                        <span className="w-12 text-center font-medium">{device.quantity}</span>
+                        <span className="w-12 text-center font-medium">{metersOf(device)}</span>
                         <Button
                           size="icon"
                           variant="outline"
-                          onClick={() => handleUpdateQuantity(device.id, device.quantity + 1)}
+                          onClick={() => handleUpdateQuantity(device.id, metersOf(device) + 1)}
                         >
                           +
                         </Button>
@@ -470,7 +477,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
                       <div className="space-y-1">
                         <Label className="text-xs text-muted-foreground">Total</Label>
                         <div className="text-lg font-semibold text-primary">
-                          EGP {(device.quantity * device.unit_price).toFixed(2)}
+                          EGP {(metersOf(device) * device.unit_price).toFixed(2)}
                         </div>
                       </div>
                       <Button size="icon" variant="ghost" onClick={() => handleDeleteDevice(device.id)}>
