@@ -18,22 +18,38 @@ interface IntercomSectionProps {
   isEditMode?: boolean;
 }
 
+// the protocols an intercom can have (the Protocol dropdown below); a global default like Zigbee is not one of them
+const INTERCOM_PROTOCOLS: Protocol[] = ['wired', 'lan', 'wifi', 'knx'];
+// intercom brands are not the switch brands
+const INTERCOM_BRANDS = ['Tuya', 'Hikvision', 'Dahua'];
+const lcase = (v: unknown) => String(v ?? '').trim().toLowerCase();
+
 export default function IntercomSection({ rooms, devices, onDevicesChange, defaultProtocol = 'wired', isEditMode = false }: IntercomSectionProps) {
   const [intercomType, setIntercomType] = useState<string>('doorbell'); // doorbell / indoor_station / lan / wireless ... (from the price list)
   const [quantity, setQuantity] = useState<number>(1);
-  const [protocol, setProtocol] = useState<Protocol>(defaultProtocol);
+  const [brand, setBrand] = useState(''); // optional: picked here, not kept in the price sheet
+  const [protocol, setProtocol] = useState<Protocol>(INTERCOM_PROTOCOLS.includes(defaultProtocol) ? defaultProtocol : 'wired');
   const [roomId, setRoomId] = useState<string>('unassigned');
   const [unitPrice, setUnitPrice] = useState(0);
   const { toast } = useToast();
 
   const intercomDevices = devices.filter(d => d.category === 'intercom');
-  // every type that has a price (lan, wireless ...) is offered next to the two built-in ones
-  const { types: priceTypes } = useDeviceTypes('intercom', protocol);
+  // EVERY intercom type that has a price in the price list (doorbell, indoor station, intercom kit, lan, wireless ...),
+  // whatever its protocol: the protocol is chosen to match the type below, so a type is never hidden by it
+  const { types: priceTypes, rows: priceRows } = useDeviceTypes('intercom');
   const typeOptions = Array.from(new Set(['doorbell', 'indoor_station', ...priceTypes]));
 
   useEffect(() => {
-    setProtocol(defaultProtocol || 'wired');
+    setProtocol(INTERCOM_PROTOCOLS.includes(defaultProtocol) ? defaultProtocol : 'wired');
   }, [defaultProtocol]);
+
+  // the chosen type is priced under certain protocols in the price list: switch to one of them when the current one has no price
+  useEffect(() => {
+    const priced = priceRows.filter((r) => r.category === 'intercom' && lcase(r.intercom_type) === lcase(intercomType) && Number(r.unit_price) > 0);
+    if (priced.length === 0 || priced.some((r) => !r.protocol || r.protocol === protocol)) return;
+    const match = priced.find((r) => INTERCOM_PROTOCOLS.includes(r.protocol as Protocol));
+    if (match) setProtocol(match.protocol as Protocol);
+  }, [priceRows, intercomType]);
 
   useEffect(() => {
     loadPrice();
@@ -54,6 +70,7 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
           category: 'intercom',
           protocol,
           intercom_type: intercomType as IntercomType,
+          brand: brand.trim() || undefined,
           quantity,
           unit_price: unitPrice,
           vat_rate: 0,
@@ -68,6 +85,7 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
           category: 'intercom',
           protocol,
           intercom_type: intercomType as IntercomType,
+          brand: brand.trim() || undefined,
           quantity,
           unit_price: unitPrice,
           vat_rate: 0
@@ -77,6 +95,7 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
       
       setQuantity(1);
       setRoomId('unassigned');
+      setBrand('');
       
       toast({
         title: 'Success',
@@ -246,7 +265,7 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
       <Card>
         <CardHeader>
           <CardTitle>Add Intercom Device</CardTitle>
-          <CardDescription>Add doorbell or indoor station to your intercom system</CardDescription>
+          <CardDescription>Add a doorbell, indoor station, intercom kit or any intercom type from your price list</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
@@ -285,8 +304,21 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
                   <SelectItem value="lan">LAN</SelectItem>
                   <SelectItem value="wifi">Wi-Fi</SelectItem>
                     <SelectItem value="knx">KNX (Wired)</SelectItem>
-                    <SelectItem value="wired">Wired</SelectItem>
-                    <SelectItem value="lan">LAN</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Brand (Optional)</Label>
+              <Select value={brand || 'none'} onValueChange={(v: string) => setBrand(v === 'none' ? '' : v)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">None</SelectItem>
+                  {INTERCOM_BRANDS.map((b) => (
+                    <SelectItem key={b} value={b}>{b}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -357,7 +389,7 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
                         <div>
                           <h4 className="font-semibold text-foreground">{getIntercomTypeLabel(device.intercom_type)}</h4>
                           <p className="text-sm text-muted-foreground">
-                            {device.protocol?.toUpperCase()} • {rooms.find(r => r.id === device.room_id)?.name || 'Unassigned'}
+                            {[device.brand, device.protocol?.toUpperCase(), rooms.find(r => r.id === device.room_id)?.name || 'Unassigned'].filter(Boolean).join(' • ')}
                           </p>
                         </div>
                       </div>
