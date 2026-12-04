@@ -3,14 +3,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
-import { Zap, Radio, Droplets, Wifi, Plug, Server, Cable, Package, Shield, Monitor, Plus, Blinds, Speaker } from 'lucide-react';
+import { Zap, Radio, Droplets, Wifi, Plug, Server, Cable, Package, Shield, Monitor, Plus, Blinds, Speaker, Bell, Lock } from 'lucide-react';
 import type { Room, Device, Protocol } from '@/types/types';
 import SwitchesSection from './device-sections/SwitchesSection';
 import SmartPlugsSection from './device-sections/SmartPlugsSection';
 import IRRemotesSection from './device-sections/IRRemotesSection';
 import SensorsSection from './device-sections/SensorsSection';
 import ValvesSection from './device-sections/ValvesSection';
-import AccessControlSection from './device-sections/AccessControlSection';
+import IntercomSection from './device-sections/IntercomSection';
+import SmartLockSection from './device-sections/SmartLockSection';
 import CCTVSecuritySection from './device-sections/CCTVSecuritySection';
 import HubsSection from './device-sections/HubsSection';
 import NetworkingSection from './device-sections/NetworkingSection';
@@ -56,7 +57,8 @@ export default function DeviceManager({ rooms, devices, onDevicesChange, isEditM
     { value: 'ir-remotes', label: 'IR Remotes', icon: Radio, count: getDeviceCount(['ir_remote']) },
     { value: 'sensors', label: 'Sensors', icon: Radio, count: getDeviceCount(['motion_sensor', 'door_sensor', 'water_leak_sensor', 'temperature_sensor', 'smoke_detector']) },
     { value: 'valves', label: 'Valves', icon: Droplets, count: getDeviceCount(['water_valve', 'gas_valve']) },
-    { value: 'access-control', label: 'Access Control', icon: Shield, count: getDeviceCount(['smart_lock', 'fingerprint_lock', 'face_recognition', 'card_reader', 'intercom']) },
+    { value: 'intercom', label: 'Intercom', icon: Bell, count: getDeviceCount(['intercom']) },
+    { value: 'smart-lock', label: 'Smart Lock', icon: Lock, count: getDeviceCount(['smart_lock']) },
     { value: 'cctv-security', label: 'CCTV & Security', icon: Shield, count: getDeviceCount(['ip_camera', 'nvr', 'dvr', 'ptz_camera', 'doorbell_camera']) },
     { value: 'alexa-devices', label: 'Alexa Devices', icon: Speaker, count: null },
     { value: 'central-control-screens', label: 'Central Control Screens', icon: Monitor, count: null },
@@ -191,12 +193,40 @@ export default function DeviceManager({ rooms, devices, onDevicesChange, isEditM
             />
           </TabsContent>
 
-          <TabsContent value="access-control">
-            <AccessControlSection 
-              rooms={rooms} 
-              devices={devices} 
+          <TabsContent value="intercom">
+            <IntercomSection
+              rooms={rooms}
+              devices={devices}
               onDevicesChange={onDevicesChange}
               defaultProtocol={globalProtocol}
+              isEditMode={isEditMode}
+            />
+            <SectionProducts
+              section="intercom"
+              sections={['intercom', 'access-control']}
+              rooms={rooms}
+              devices={devices}
+              onDevicesChange={onDevicesChange}
+              isEditMode={isEditMode}
+              refreshKey={refreshKey}
+            />
+          </TabsContent>
+
+          <TabsContent value="smart-lock">
+            <SmartLockSection
+              rooms={rooms}
+              devices={devices}
+              onDevicesChange={onDevicesChange}
+              defaultProtocol={globalProtocol}
+              isEditMode={isEditMode}
+            />
+            <SectionProducts
+              section="smart-lock"
+              title="Smart Locks from the price list"
+              description="Every smart lock you added to the price sheet with Section = smart-lock"
+              rooms={rooms}
+              devices={devices}
+              onDevicesChange={onDevicesChange}
               isEditMode={isEditMode}
               refreshKey={refreshKey}
             />
@@ -297,7 +327,7 @@ export default function DeviceManager({ rooms, devices, onDevicesChange, isEditM
         />
 
         {/* products from the price sheet that were given a Section: listed under the tab they belong to */}
-        {!['add-new', 'custom', 'switches', 'alexa-devices', 'central-control-screens'].includes(activeTab) && (
+        {!['add-new', 'custom', 'switches', 'alexa-devices', 'central-control-screens', 'intercom', 'smart-lock'].includes(activeTab) && (
           <SectionProducts
             section={activeTab}
             rooms={rooms}

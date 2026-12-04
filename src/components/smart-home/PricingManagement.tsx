@@ -7,11 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { devicePricesApi, isAdmin, quotationsApi } from '@/db/api';
-import { Save, Trash2, Edit, X, FileSpreadsheet, History, CheckCircle, Printer, RefreshCw, TestTube, Database, TrendingUp, AlertTriangle, Gauge } from 'lucide-react';
+import { Save, Trash2, Edit, X, FileSpreadsheet, History, CheckCircle, Printer, RefreshCw, TestTube, Database, TrendingUp, AlertTriangle, Gauge, Tag } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import ExcelImport from './ExcelImport';
 import DatabaseUsageDialog, { type DatabaseUsageView } from './DatabaseUsageDialog';
 import ClearPriceListDialog from './ClearPriceListDialog';
+import BrandsManager from './BrandsManager';
 import CategoryLabelCustomizer from './CategoryLabelCustomizer';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 
@@ -86,6 +87,7 @@ export default function PricingManagement() {
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [usageView, setUsageView] = useState<DatabaseUsageView | null>(null);
   const [showClear, setShowClear] = useState(false);
+  const [showBrands, setShowBrands] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -569,6 +571,10 @@ export default function PricingManagement() {
                 >
                   <Gauge className="w-4 h-4 mr-2" />
                   Remaining Limit
+                </Button>
+                <Button variant="outline" onClick={() => setShowBrands(true)}>
+                  <Tag className="w-4 h-4 mr-2" />
+                  Brands
                 </Button>
                 <Button
                   variant="outline"
@@ -1060,6 +1066,7 @@ export default function PricingManagement() {
         onOpenChange={setShowCategoryCustomizer} 
       />
 
+      <BrandsManager open={showBrands} onOpenChange={setShowBrands} />
       <ClearPriceListDialog open={showClear} onOpenChange={setShowClear} onCleared={loadPrices} />
 
       <DatabaseUsageDialog

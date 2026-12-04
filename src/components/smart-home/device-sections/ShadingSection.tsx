@@ -1,3 +1,4 @@
+import { useBrands } from '@/hooks/useBrands';
 import { withExtraBrands } from '@/utils/deviceBrands';
 import { useState, useEffect } from 'react';
 import { Plus, Trash2, Blinds } from 'lucide-react';
@@ -38,7 +39,7 @@ export default function ShadingSection({ rooms, devices, onDevicesChange, defaul
   const { toast } = useToast();
 
   // Shading device brands
-  const shadingBrands = withExtraBrands([
+  const shadingBrands = useBrands('shading', withExtraBrands([
     'Aqara',
     'Tuya',
     'Sonoff',
@@ -47,7 +48,7 @@ export default function ShadingSection({ rooms, devices, onDevicesChange, defaul
     'Dooya',
     'Shelly',
     'Other'
-  ]);
+  ]));
 
   const shadingDevices = devices.filter(d => 
     d.category === 'shutter_switch' ||

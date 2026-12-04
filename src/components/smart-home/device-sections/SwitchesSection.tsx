@@ -1,3 +1,4 @@
+import { useBrands } from '@/hooks/useBrands';
 import { withExtraBrands } from '@/utils/deviceBrands';
 import { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, Check, X } from 'lucide-react';
@@ -69,7 +70,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
   };
 
   // Common switch brands
-  const switchBrands = withExtraBrands([
+  const switchBrands = useBrands('switches', withExtraBrands([
     'Aqara',
     'Sonoff',
     'Tuya',
@@ -80,7 +81,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
     'Legrand',
     'Schneider Electric',
     'Other'
-  ]);
+  ]));
 
   // built-in switches + the switch families that come from the price sheet (matched by their name)
   const familyNames = new Set(sheet.products.map((p) => p.key));

@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
 import type { Room, Device, Protocol, IntercomType } from '@/types/types';
 import { useDeviceTypes, typeLabel } from '@/hooks/useDeviceTypes';
+import { useBrands } from '@/hooks/useBrands';
 
 interface IntercomSectionProps {
   defaultProtocol?: Protocol;
@@ -20,13 +21,14 @@ interface IntercomSectionProps {
 
 // the protocols an intercom can have (the Protocol dropdown below); a global default like Zigbee is not one of them
 const INTERCOM_PROTOCOLS: Protocol[] = ['wired', 'lan', 'wifi', 'knx'];
-// intercom brands are not the switch brands
-const INTERCOM_BRANDS = ['Tuya', 'Hikvision', 'Dahua'];
+// intercom brands are not the switch brands (the list is managed in Pricing Management > Brands)
+const DEFAULT_INTERCOM_BRANDS = ['Tuya', 'Hikvision', 'Dahua'];
 const lcase = (v: unknown) => String(v ?? '').trim().toLowerCase();
 
 export default function IntercomSection({ rooms, devices, onDevicesChange, defaultProtocol = 'wired', isEditMode = false }: IntercomSectionProps) {
   const [intercomType, setIntercomType] = useState<string>('doorbell'); // doorbell / indoor_station / lan / wireless ... (from the price list)
   const [quantity, setQuantity] = useState<number>(1);
+  const intercomBrands = useBrands('intercom', DEFAULT_INTERCOM_BRANDS);
   const [brand, setBrand] = useState(''); // optional: picked here, not kept in the price sheet
   const [protocol, setProtocol] = useState<Protocol>(INTERCOM_PROTOCOLS.includes(defaultProtocol) ? defaultProtocol : 'wired');
   const [roomId, setRoomId] = useState<string>('unassigned');
@@ -316,7 +318,7 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">None</SelectItem>
-                  {INTERCOM_BRANDS.map((b) => (
+                  {intercomBrands.map((b) => (
                     <SelectItem key={b} value={b}>{b}</SelectItem>
                   ))}
                 </SelectContent>

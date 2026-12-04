@@ -48,7 +48,7 @@ interface ImportResults {
 const norm = (v: unknown) => String(v ?? '').trim().toLowerCase();
 const SECTION_NAME: Record<string, string> = {
   switches: 'Switches', shading: 'Shading', 'smart-plugs': 'Smart Plugs', 'ir-remotes': 'IR Remotes', sensors: 'Sensors',
-  valves: 'Valves', 'access-control': 'Access Control', 'cctv-security': 'CCTV & Security', 'central-control': 'Central Control',
+  valves: 'Valves', intercom: 'Intercom', 'smart-lock': 'Smart Lock', 'cctv-security': 'CCTV & Security', 'central-control': 'Central Control',
   'alexa-devices': 'Alexa Devices', 'central-control-screens': 'Central Control Screens',
   hubs: 'Hubs', networking: 'Networking', cables: 'Cables', custom: 'Custom',
 };
@@ -82,7 +82,9 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
       { Category: 'intercom', Protocol: 'wifi', Gang: '', Type: 'wireless', 'Unit Price': 650.0 },
       { Category: 'camera', Protocol: 'wifi', Gang: '', Type: '', 'Unit Price': 800.0 },
       // a product the app does not know yet: "Section" says in which quotation tab it is listed
-      { Category: 'Video Doorbell Pro', Protocol: 'wifi', Gang: '', Type: 'wireless', 'Unit Price': 1200.0, Section: 'access-control' },
+      { Category: 'Video Doorbell Pro', Protocol: 'wifi', Gang: '', Type: 'wireless', 'Unit Price': 1200.0, Section: 'intercom' },
+      // Smart locks are a section of their own: Section = smart-lock
+      { Category: 'Smart Lock Pro', Protocol: 'zigbee', Gang: '', Type: '', 'Unit Price': 6500.0, Section: 'smart-lock' },
       // Central Control has two sections of its own: alexa-devices and central-control-screens
       { Category: 'Echo Show 5', Protocol: 'wifi', Gang: '', Type: '', 'Unit Price': 3500.0, Section: 'alexa-devices' },
       { Category: 'Wall Control Screen 8', Protocol: 'wifi', Gang: '', Type: '', 'Unit Price': 9000.0, Section: 'central-control-screens' },
@@ -207,7 +209,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
           const sec = mapped.section;
           if (sec === 'switches') {
             notes.push(`"${mapped.device_name}" is a new product: it will appear in the Switch Type dropdown of the Switches tab.`);
-          } else if (sec === 'alexa-devices' || sec === 'central-control-screens') {
+          } else if (sec === 'alexa-devices' || sec === 'central-control-screens' || sec === 'smart-lock') {
             notes.push(`"${mapped.device_name}" is a new product: it will appear in the dropdown of the ${SECTION_NAME[sec]} tab.`);
           } else if (sec && sec !== 'custom') {
             notes.push(`"${mapped.device_name}" is a new product: it will appear in the ${SECTION_NAME[sec] ?? sec} tab, in "More products in this section".`);
@@ -386,7 +388,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
               <li><strong>Gang</strong>: Switch gang count (1, 2, 3, 4) - for switches only</li>
               <li><strong>Type</strong>: the device type / variant for ANY product, not only intercom (lan, wireless, flat, concave, wall_mount, ceiling_mount, doorbell ...) - optional</li>
               <li><strong>Unit Price</strong>: Price in EGP</li>
-              <li><strong>Section</strong> (optional, new products only): the quotation tab where the product appears - switches, shading, smart-plugs, ir-remotes, sensors, valves, access-control, cctv-security, central-control, alexa-devices, central-control-screens, hubs, networking, cables or custom. Empty = custom. A product with Section = switches is offered in the Switch Type dropdown of the Switches tab.</li>
+              <li><strong>Section</strong> (optional, new products only): the quotation tab where the product appears - switches, shading, smart-plugs, ir-remotes, sensors, valves, intercom, smart-lock, cctv-security, central-control, alexa-devices, central-control-screens, hubs, networking, cables or custom. Empty = custom. A product with Section = switches is offered in the Switch Type dropdown of the Switches tab.</li>
             </ul>
             <p className="text-sm mt-2">Download the template to see the exact format.</p>
           </AlertDescription>

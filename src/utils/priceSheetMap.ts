@@ -75,7 +75,7 @@ export interface RawPriceRow { category: unknown; protocol: unknown; gang: unkno
 
 /** Tabs of the quotation Device Management screen a new product can be listed in. */
 export const SECTION_KEYS = [
-  'switches', 'shading', 'smart-plugs', 'ir-remotes', 'sensors', 'valves', 'access-control',
+  'switches', 'shading', 'smart-plugs', 'ir-remotes', 'sensors', 'valves', 'intercom', 'smart-lock',
   'cctv-security', 'central-control', 'alexa-devices', 'central-control-screens', 'hubs', 'networking', 'cables', 'custom',
 ] as const;
 const SECTION_ALIASES: Record<string, (typeof SECTION_KEYS)[number]> = {
@@ -84,7 +84,8 @@ const SECTION_ALIASES: Record<string, (typeof SECTION_KEYS)[number]> = {
   plug: 'smart-plugs', plugs: 'smart-plugs', smart_plug: 'smart-plugs', smart_plugs: 'smart-plugs',
   ir: 'ir-remotes', ir_remote: 'ir-remotes', ir_remotes: 'ir-remotes',
   sensor: 'sensors', sensors: 'sensors', valve: 'valves', valves: 'valves',
-  access: 'access-control', access_control: 'access-control', intercom: 'access-control', lock: 'access-control', locks: 'access-control',
+  access: 'intercom', access_control: 'intercom', intercom: 'intercom', intercoms: 'intercom', door_station: 'intercom',
+  lock: 'smart-lock', locks: 'smart-lock', smart_lock: 'smart-lock', smart_locks: 'smart-lock', door_lock: 'smart-lock',
   cctv: 'cctv-security', security: 'cctv-security', cctv_security: 'cctv-security', camera: 'cctv-security', cameras: 'cctv-security',
   central: 'central-control', central_control: 'central-control', control: 'central-control',
   alexa: 'alexa-devices', alexa_devices: 'alexa-devices', echo: 'alexa-devices', echo_devices: 'alexa-devices',
@@ -95,7 +96,10 @@ const SECTION_ALIASES: Record<string, (typeof SECTION_KEYS)[number]> = {
 /** "Access Control" / "access_control" / "intercom" -> 'access-control'. Unknown text -> 'custom'. Empty -> undefined. */
 export function normalizeSection(v: unknown): string | undefined {
   const r = normalizeSectionRaw(v);
-  return r === 'central-control' ? 'central-control-screens' : r; // the old combined tab no longer exists
+  // the old combined tabs no longer exist: Central Control became two tabs, Access Control became Intercom + Smart Lock
+  if (r === 'central-control') return 'central-control-screens';
+  if (r === 'access-control') return 'intercom';
+  return r;
 }
 
 function normalizeSectionRaw(v: unknown): string | undefined {
@@ -112,7 +116,8 @@ function normalizeSectionRaw(v: unknown): string | undefined {
   if (/plug|socket/.test(t)) return 'smart-plugs';
   if (/sensor/.test(t)) return 'sensors';
   if (/valve/.test(t)) return 'valves';
-  if (/intercom|access|lock/.test(t)) return 'access-control';
+  if (/lock/.test(t)) return 'smart-lock';
+  if (/intercom|doorbell|access/.test(t)) return 'intercom';
   if (/cctv|camera|secur/.test(t)) return 'cctv-security';
   if (/central|panel/.test(t)) return 'central-control';
   if (/hub|gateway/.test(t)) return 'hubs';
@@ -159,9 +164,9 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
     variant = variant ? `${name}_${variant}` : name;
   };
 
-  // Alexa Devices and Central Control Screens are catalogs: every row there is its own product, whatever its name
+  // Alexa Devices, Central Control Screens and Smart Lock are catalogs: every row there is its own product, whatever its name
   // (without this, names starting with "alexa_echo" were forced into the old built-in voice assistant and merged)
-  const catalogSection = ['alexa-devices', 'central-control-screens'].includes(normalizeSection(r.section) ?? '');
+  const catalogSection = ['alexa-devices', 'central-control-screens', 'smart-lock'].includes(normalizeSection(r.section) ?? '');
 
   let m: RegExpMatchArray | null;
   if (catalogSection) {

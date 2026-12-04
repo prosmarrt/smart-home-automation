@@ -792,6 +792,35 @@ export const vatSettingsApi = {
 };
 
 // Quotations API
+export interface DeviceBrand { id: string; section: string; name: string; sort_order: number }
+
+/** The brands offered in each tab's Brand dropdown. Managed in Pricing Management > Brands. */
+export const deviceBrandsApi = {
+  async list(): Promise<DeviceBrand[]> {
+    const { data, error } = await supabase
+      .from('device_brands')
+      .select('*')
+      .order('section', { ascending: true })
+      .order('sort_order', { ascending: true })
+      .order('name', { ascending: true });
+    if (error) throw error;
+    return (data ?? []) as DeviceBrand[];
+  },
+
+  async add(section: string, name: string): Promise<void> {
+    const { data: last } = await supabase
+      .from('device_brands').select('sort_order').eq('section', section).order('sort_order', { ascending: false }).limit(1);
+    const next = ((last?.[0] as { sort_order?: number } | undefined)?.sort_order ?? 0) + 10;
+    const { error } = await supabase.from('device_brands').insert({ section, name: name.trim(), sort_order: next });
+    if (error) throw error;
+  },
+
+  async remove(id: string): Promise<void> {
+    const { error } = await supabase.from('device_brands').delete().eq('id', id);
+    if (error) throw error;
+  },
+};
+
 export const quotationsApi = {
   async getAll(): Promise<Quotation[]> {
     return withRetry(async () => {
