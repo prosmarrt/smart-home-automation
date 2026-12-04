@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
-import type { Room, Device, Protocol, DeviceCategory } from '@/types/types';
+import type { Room, Device, DevicePrice, Protocol, DeviceCategory, IntercomType } from '@/types/types';
 import { useOptionPrices } from '@/hooks/useOptionPrices';
 
 interface NetworkingSectionProps {
@@ -26,6 +26,9 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
   const [quantity, setQuantity] = useState(1);
   const [unitPrice, setUnitPrice] = useState(0);
   const [meshModel, setMeshModel] = useState('');
+  const [meshBrand, setMeshBrand] = useState('');
+  const [meshPick, setMeshPick] = useState(''); // '' = nothing yet, 'custom' = my own brand and price, else a price-list row id
+  const [priceRows, setPriceRows] = useState<DevicePrice[]>([]);
   const [accessPointBrand, setAccessPointBrand] = useState('');
   const [accessPointModel, setAccessPointModel] = useState('');
   const { toast } = useToast();
@@ -51,7 +54,44 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
     loadPrice();
   }, [deviceType, refreshKey]);
 
+  // the whole price list, so every mesh system in it is offered in the Mesh dropdown
+  useEffect(() => {
+    let live = true;
+    devicePricesApi.getAll().then((all) => { if (live) setPriceRows(all); }).catch(() => { if (live) setPriceRows([]); });
+    return () => { live = false; };
+  }, [refreshKey]);
+
+  // every mesh system in the price list is offered: add one to the list and it is in the dropdown.
+  // A mesh model that was added to the price list under its own name (a custom product, not a mesh_wifi row) is listed too.
+  const isMeshRow = (r: DevicePrice) =>
+    r.category === 'mesh_wifi' ||
+    (r.category === 'custom_device' && /mesh|deco/i.test(`${r.device_name ?? ''} ${r.model ?? ''}`));
+  const meshOptions = priceRows
+    .filter((r) => isMeshRow(r) && Number(r.unit_price) > 0)
+    .sort((a, b) => Number(a.unit_price) - Number(b.unit_price));
+  const meshLabel = (r: DevicePrice) => {
+    const name = String(r.device_name ?? '').trim() || String(r.model ?? '').trim() || 'Mesh Wi-Fi';
+    const brand = String(r.brand ?? '').trim();
+    return brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${name}` : name;
+  };
+  const pickedMesh = meshOptions.find((r) => r.id === meshPick);
+
+  const pickMesh = (id: string) => {
+    setMeshPick(id);
+    if (id === 'custom') { setUnitPrice(0); return; }
+    const r = meshOptions.find((x) => x.id === id);
+    if (!r) return;
+    setUnitPrice(Number(r.unit_price));
+    setMeshBrand(String(r.brand ?? '').trim());
+    setMeshModel(String(r.device_name ?? r.model ?? '').trim());
+  };
+
+  useEffect(() => {
+    setMeshPick('');
+  }, [deviceType]);
+
   const loadPrice = async () => {
+    if (deviceType === 'mesh_wifi') return; // priced by the mesh picked from the price list, or typed by hand
     const category: DeviceCategory = deviceType;
     const needsProtocol = !['cat6_cable', 'bracket'].includes(deviceType);
     const price = await devicePricesApi.getPrice(category, needsProtocol ? protocol : undefined, undefined, undefined);
@@ -68,10 +108,18 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
       return;
     }
 
-    if (deviceType === 'mesh_wifi' && !meshModel.trim()) {
+    if (deviceType === 'mesh_wifi' && !meshPick) {
+      toast({
+        title: 'Choose a mesh system',
+        description: 'Pick one from the price list, or choose Custom and enter your own brand and price.',
+        variant: 'destructive'
+      });
+      return;
+    }
+    if (deviceType === 'mesh_wifi' && meshPick === 'custom' && !meshModel.trim()) {
       toast({
         title: 'Validation Error',
-        description: 'Please enter a mesh Wi-Fi model.',
+        description: 'Please enter the mesh Wi-Fi model.',
         variant: 'destructive'
       });
       return;
@@ -81,7 +129,12 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
       const category: DeviceCategory = deviceType;
       
       // Prepare brand and model based on device type
-      const brand = deviceType === 'access_point' ? accessPointBrand : undefined;
+      const meshName = pickedMesh ? (pickedMesh.device_name || pickedMesh.model || meshLabel(pickedMesh)) : meshModel.trim();
+      const brand = deviceType === 'access_point'
+        ? accessPointBrand
+        : deviceType === 'mesh_wifi'
+          ? ((pickedMesh ? String(pickedMesh.brand ?? '').trim() : meshBrand.trim()) || undefined)
+          : undefined;
       const model = deviceType === 'access_point' ? accessPointModel : undefined;
       
       if (isEditMode) {
@@ -95,7 +148,8 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
         quantity,
         unit_price: unitPrice,
         vat_rate: 0,
-        mesh_model: deviceType === 'mesh_wifi' ? meshModel.trim() : undefined,
+        mesh_model: deviceType === 'mesh_wifi' ? meshName : undefined,
+        intercom_type: (deviceType === 'mesh_wifi' && pickedMesh?.intercom_type ? pickedMesh.intercom_type : undefined) as IntercomType | undefined,
         brand: brand || undefined,
         model: model || undefined,
           device_name: undefined,
@@ -112,7 +166,8 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
         quantity,
         unit_price: unitPrice,
         vat_rate: 0,
-        mesh_model: deviceType === 'mesh_wifi' ? meshModel.trim() : undefined,
+        mesh_model: deviceType === 'mesh_wifi' ? meshName : undefined,
+        intercom_type: (deviceType === 'mesh_wifi' && pickedMesh?.intercom_type ? pickedMesh.intercom_type : undefined) as IntercomType | undefined,
         brand: brand || undefined,
         model: model || undefined,
       });
@@ -123,6 +178,9 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
       setUnitPrice(50);
       setRoomId('unassigned');
       setMeshModel('');
+      setMeshBrand('');
+      setMeshPick('');
+      if (deviceType === 'mesh_wifi') setUnitPrice(0);
       setAccessPointBrand('');
       setAccessPointModel('');
       
@@ -300,7 +358,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
                 setDeviceType(v);
                 // Set default prices based on device type
                 if (v === 'access_point') setUnitPrice(50);
-                else if (v === 'mesh_wifi') setUnitPrice(150);
+                else if (v === 'mesh_wifi') setUnitPrice(0);
                 else if (v === 'cat6_cable') setUnitPrice(2);
                 else if (v === 'bracket') setUnitPrice(5);
                 else if (v === 'networking') setUnitPrice(0);
@@ -373,13 +431,32 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
 
             {deviceType === 'mesh_wifi' && (
               <div className="space-y-2">
-                <Label>Mesh Model</Label>
-                <Input
-                  placeholder="e.g., Google Nest WiFi"
-                  value={meshModel}
-                  onChange={(e) => setMeshModel(e.target.value)}
-                />
+                <Label>Mesh System (from price list)</Label>
+                <Select value={meshPick} onValueChange={pickMesh}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={meshOptions.length ? 'Select a mesh system...' : 'None in the price list - choose Custom'} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {meshOptions.map((r) => (
+                      <SelectItem key={r.id} value={r.id}>{meshLabel(r)} — EGP {Number(r.unit_price).toLocaleString()}</SelectItem>
+                    ))}
+                    <SelectItem value="custom">Custom (my own brand and price)</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
+            )}
+
+            {deviceType === 'mesh_wifi' && meshPick === 'custom' && (
+              <>
+                <div className="space-y-2">
+                  <Label>Brand</Label>
+                  <Input placeholder="e.g., TP-Link" value={meshBrand} onChange={(e) => setMeshBrand(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Mesh Model</Label>
+                  <Input placeholder="e.g., Deco X20 2-Pack" value={meshModel} onChange={(e) => setMeshModel(e.target.value)} />
+                </div>
+              </>
             )}
 
             <div className="space-y-2">

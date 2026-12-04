@@ -83,6 +83,18 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
       { Category: 'camera', Protocol: 'wifi', Gang: '', Type: '', 'Unit Price': 800.0 },
       // a product the app does not know yet: "Section" says in which quotation tab it is listed
       { Category: 'Video Doorbell Pro', Protocol: 'wifi', Gang: '', Type: 'wireless', 'Unit Price': 1200.0, Section: 'intercom' },
+      // cameras: megapixels / indoor / outdoor in the Type column, the brand in the Brand column (optional)
+      { Category: 'Camera', Protocol: 'lan', Gang: '', Type: '2mp indoor', 'Unit Price': 1550.0, Brand: 'Hikvision' },
+      { Category: 'Camera', Protocol: 'lan', Gang: '', Type: '4mp outdoor', 'Unit Price': 2100.0, Brand: 'Hikvision' },
+      { Category: 'Camera', Protocol: 'wifi', Gang: '', Type: '2mp indoor', 'Unit Price': 1650.0, Brand: 'Tapo' },
+      // mesh systems: one row per model, they all appear in the Mesh dropdown
+      { Category: 'TP-Link Deco Mesh 2-Pack', Protocol: 'lan', Gang: '', Type: '', 'Unit Price': 5200.0, Brand: 'TP-Link' },
+      { Category: 'TP-Link Deco Mesh 3-Pack', Protocol: 'lan', Gang: '', Type: '', 'Unit Price': 7400.0, Brand: 'TP-Link' },
+      // hubs: Type = wired or wireless
+      { Category: 'Zigbee Hub', Protocol: 'zigbee', Gang: '', Type: 'wired', 'Unit Price': 1500.0 },
+      { Category: 'Zigbee Hub', Protocol: 'zigbee', Gang: '', Type: 'wireless', 'Unit Price': 1300.0 },
+      { Category: 'Matter Hub', Protocol: 'matter', Gang: '', Type: 'wired', 'Unit Price': 1800.0 },
+      { Category: 'Matter Hub', Protocol: 'matter', Gang: '', Type: 'wireless', 'Unit Price': 1600.0 },
       // Smart locks are a section of their own: Section = smart-lock
       { Category: 'Smart Lock Pro', Protocol: 'zigbee', Gang: '', Type: '', 'Unit Price': 6500.0, Section: 'smart-lock' },
       // Central Control has two sections of its own: alexa-devices and central-control-screens
@@ -105,7 +117,8 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
       { wch: 10 },
       { wch: 18 },
       { wch: 15 },
-      { wch: 24 }
+      { wch: 24 },
+      { wch: 16 }
     ];
 
     XLSX.writeFile(wb, 'Smart_Home_Pricing_Template.xlsx');
@@ -181,6 +194,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
           price: row.unit_price ?? row.price,
           cost: row.cost_price ?? row.cost,
           section: row.section ?? row.category_section ?? row.tab ?? row.section_name,
+          brand: row.brand,
         });
         if (typeof mapped === 'string') {
           errors.push(`Row ${rowNum}: ${mapped}`);
@@ -388,6 +402,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
               <li><strong>Gang</strong>: Switch gang count (1, 2, 3, 4) - for switches only</li>
               <li><strong>Type</strong>: the device type / variant for ANY product, not only intercom (lan, wireless, flat, concave, wall_mount, ceiling_mount, doorbell ...) - optional</li>
               <li><strong>Unit Price</strong>: Price in EGP</li>
+              <li><strong>Brand</strong> (optional): the brand of a camera, mesh system or any product. The same camera from two brands is two rows.</li>
               <li><strong>Section</strong> (optional, new products only): the quotation tab where the product appears - switches, shading, smart-plugs, ir-remotes, sensors, valves, intercom, smart-lock, cctv-security, central-control, alexa-devices, central-control-screens, hubs, networking (cables go here too) or custom. Empty = custom. A product with Section = switches is offered in the Switch Type dropdown of the Switches tab.</li>
             </ul>
             <p className="text-sm mt-2">Download the template to see the exact format.</p>

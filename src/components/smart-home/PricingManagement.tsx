@@ -737,7 +737,9 @@ export default function PricingManagement() {
                         <SelectItem value="2mp">2 MP</SelectItem>
                         <SelectItem value="3mp">3 MP</SelectItem>
                         <SelectItem value="4mp">4 MP</SelectItem>
+                        <SelectItem value="5mp">5 MP</SelectItem>
                         <SelectItem value="6mp">6 MP</SelectItem>
+                        <SelectItem value="8mp">8 MP</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

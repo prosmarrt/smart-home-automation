@@ -347,8 +347,12 @@ export const devicePricesApi = {
         ['intercom_type', price.intercom_type], ['switch_type', price.switch_type], ['switch_ports', price.switch_ports],
       ];
       let q = supabase.from('device_prices').select('*').eq('category', price.category);
-      // custom devices share one category: the name tells them apart (else a new custom device overwrote another one)
-      if (price.category === 'custom_device' && price.device_name) q = q.eq('device_name', price.device_name);
+      // custom devices share one category: the name tells them apart (else a new custom device overwrote another one).
+      // Cameras, mesh systems and hubs are told apart the same way: two brands (or two packs) of the same
+      // configuration are two products, not one row that keeps being overwritten.
+      const toldApartByName = ['custom_device', 'camera', 'wifi_camera', 'mesh_wifi', 'zigbee_hub', 'matter_hub'].includes(String(price.category));
+      if (toldApartByName && price.device_name) q = q.eq('device_name', price.device_name);
+      if (toldApartByName && price.brand) q = q.eq('brand', price.brand);
       for (const [col, v] of cols) q = v == null || v === '' ? q.is(col, null) : q.eq(col, v as string);
       const { data: found } = await q.order('updated_at', { ascending: false }).limit(1);
       const existing = found?.[0] ?? null;

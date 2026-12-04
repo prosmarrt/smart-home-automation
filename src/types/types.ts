@@ -6,7 +6,7 @@ export type SwitchGang = '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8';
 
 export type CameraType = 'indoor' | 'outdoor';
 
-export type CameraResolution = '2mp' | '3mp' | '4mp' | '6mp';
+export type CameraResolution = '2mp' | '3mp' | '4mp' | '5mp' | '6mp' | '8mp';
 
 export type HDDCapacity = '1tb' | '2tb' | '4tb';
 

@@ -36,6 +36,28 @@ export const slug = (s: unknown) =>
 
 const PROTOCOLS = ['zigbee', 'matter', 'wifi', 'wired', 'lan', 'knx'];
 
+/** Brand written inside a product name ("Hikvision 2MP Camera", "Zigbee Hub Tuya"), used when the sheet has no Brand column. */
+const NAME_BRANDS: Array<[RegExp, string]> = [
+  [/(^|_)(hikvision|hilook)(_|$)/, 'Hikvision'],
+  [/(^|_)dahua(_|$)/, 'Dahua'],
+  [/(^|_)tapo(_|$)/, 'TP-Link Tapo'],
+  [/(^|_)tp_?link(_|$)/, 'TP-Link'],
+  [/(^|_)(ezviz|ezvis)(_|$)/, 'Ezviz'],
+  [/(^|_)imou(_|$)/, 'Imou'],
+  [/(^|_)(unv|uniview)(_|$)/, 'Uniview'],
+  [/(^|_)reolink(_|$)/, 'Reolink'],
+  [/(^|_)mercusys(_|$)/, 'Mercusys'],
+  [/(^|_)tenda(_|$)/, 'Tenda'],
+  [/(^|_)(xiaomi|mijia)(_|$)/, 'Xiaomi'],
+  [/(^|_)aqara(_|$)/, 'Aqara'],
+  [/(^|_)tuya(_|$)/, 'Tuya'],
+  [/(^|_)sonoff(_|$)/, 'Sonoff'],
+  [/(^|_)avatto(_|$)/, 'Avatto'],
+  [/(^|_)moes(_|$)/, 'Moes'],
+  [/(^|_)hazer(_|$)/, 'Hazer'],
+];
+const brandFromName = (n: string) => NAME_BRANDS.find(([re]) => re.test(n))?.[1];
+
 // Product name in the app → internal category key (the labels of "Mini/Touch Light/Shutter Switch" are crossed in the app)
 const SIMPLE: Record<string, string> = {
   smart_curtain_motor: 'curtain_motor',
@@ -71,7 +93,7 @@ const KNOWN_KEYS = new Set([
   'custom_device', 'door_sensor',
 ]);
 
-export interface RawPriceRow { category: unknown; protocol: unknown; gang: unknown; variant: unknown; price: unknown; cost: unknown; section?: unknown }
+export interface RawPriceRow { category: unknown; protocol: unknown; gang: unknown; variant: unknown; price: unknown; cost: unknown; section?: unknown; brand?: unknown }
 
 /** Tabs of the quotation Device Management screen a new product can be listed in. */
 export const SECTION_KEYS = [
@@ -158,10 +180,12 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
     gang = gang ?? gm[2];
   }
 
+  const pretty = (t: string) => t.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').replace(/\b([a-z])/g, (c) => c.toUpperCase());
+
   // Not a known product: it becomes a NEW product (custom_device template) with its own name, listed in its Section.
   const makeNew = () => {
     rec.category = 'custom_device'; rec.isNew = true;
-    rec.device_name = rawName.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').replace(/\b([a-z])/g, (c) => c.toUpperCase());
+    rec.device_name = pretty(rawName);
     variant = variant ? `${name}_${variant}` : name;
   };
 
@@ -188,14 +212,41 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
     // generic camera rows: wifi → WiFi Camera, lan → CCTV Camera (wired)
     if (protocol === 'wifi') rec.category = 'wifi_camera';
     else { rec.category = 'camera'; protocol = 'wired'; }
+  } else if ((m = name.match(/^(zigbee|matter)_hub(?:_(.+))?$/))) {
+    // Zigbee / Matter hubs come wired (LAN) or wireless (Wi-Fi): that is their Type. It can be written in the name,
+    // in the Type column or in the Protocol column.
+    rec.category = `${m[1]}_hub`;
+    const conn = [m[2], variant, protocol].map((x) => String(x ?? '')).find((x) => /wired|lan|ethernet|wireless|wifi|wi_fi/.test(x)) ?? '';
+    variant = /wireless|wifi|wi_fi/.test(conn) ? 'wireless' : /wired|lan|ethernet/.test(conn) ? 'wired' : variant;
+    protocol = m[1];
+    rec.brand = brandFromName(name);
+  } else if (/(^|_)(deco|mesh)(_|$)/.test(name) && name !== 'mesh_wi_fi_system') {
+    // every mesh system (Deco 2-pack, Deco 3-pack, any other model) is its own mesh_wifi row: the Mesh dropdown lists them all
+    rec.category = 'mesh_wifi';
+    const pk = name.match(/(\d)_?(?:pack|piece|pcs|pc)/) ?? name.match(/(?:pack|piece)_?(\d)/);
+    // "deco 2-pack" / "deco mesh 3-pack" with no model in the name: the pack is the whole name of the product
+    const genericDeco = /^(tp_?link_)?deco(_mesh)?(_\d_?(pack|piece|pcs|pc))?$/.test(name);
+    if (genericDeco) {
+      rec.device_name = pk ? `Deco Mesh ${pk[1]}-Pack` : 'Deco Mesh';
+      variant = pk ? `deco_${pk[1]}pack` : (variant ?? name); // a 2-pack and a 3-pack can never collapse into one row
+    } else {
+      rec.device_name = pretty(rawName);
+      variant = name; // the model (X20, X50, 3 pack ...) is the identity of the row, not the Type column
+    }
+    rec.brand = brandFromName(name) ?? 'TP-Link';
+    protocol = protocol ?? 'lan';
+  } else if (/(^|_)(camera|cctv|cam)(_|$)|^(?:bullet|dome|ptz|turret)_/.test(name)) {
+    // any camera (wired or Wi-Fi); resolution / indoor / outdoor are read from the name or the Type column below
+    rec.category = protocol === 'wifi' ? 'wifi_camera' : 'camera';
+    if (rec.category === 'camera') protocol = 'wired';
+    rec.device_name = pretty(rawName);
+    rec.brand = brandFromName(name);
   } else if (name === 'curtain_rail_per_meter') {
     rec.category = 'curtain_rail';
     if (protocol && !PROTOCOLS.includes(protocol)) { variant = variant ?? protocol; protocol = undefined; } // straight / wavy
   } else if (name.startsWith('intercom_')) {
     rec.category = 'intercom'; protocol = protocol ?? 'wired';
     variant = variant ?? (name === 'intercom_doorbell' ? 'doorbell' : name === 'intercom_indoor_station' ? 'indoor_station' : 'intercom_kit');
-  } else if (name === 'tplink_deco_meah_3pack' || name === 'tplink_deco_mesh_3pack') {
-    rec.category = 'mesh_wifi'; rec.brand = 'TP-Link'; rec.device_name = 'Deco Mesh 3-Pack'; variant = variant ?? 'deco_3pack';
   } else if (name.startsWith('alexa_echo')) {
     rec.category = 'voice_assistant'; variant = variant ?? (name.includes('spot') ? 'echo_spot' : 'echo_dot'); rec.device_name = name.includes('spot') ? 'Alexa Echo Spot' : 'Alexa Echo Dot (5th Gen)';
   } else if (name === 'tenda_ap_i24_ceiling') {
@@ -216,6 +267,21 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
   }
 
   if (rec.category === 'custom_device') rec.section = normalizeSection(r.section); // only new / custom products are placed in a section
+
+  // cameras: megapixels and indoor / outdoor can be written in the name or the Type column ("4mp outdoor")
+  if (rec.category === 'camera' || rec.category === 'wifi_camera') {
+    const hay = `${name} ${variant ?? ''}`;
+    const mp = hay.match(/(\d+)_?mp/);
+    if (mp && !rec.camera_resolution) rec.camera_resolution = `${mp[1]}mp`;
+    if (!rec.camera_type) {
+      if (/outdoor/.test(hay)) rec.camera_type = 'outdoor';
+      else if (/indoor/.test(hay)) rec.camera_type = 'indoor';
+    }
+    if (variant) variant = variant.replace(/(^|_)(\d+_?mp|indoor|outdoor)(?=_|$)/g, '').replace(/__+/g, '_').replace(/^_+|_+$/g, '') || undefined;
+  }
+
+  const brandCol = String(r.brand ?? '').trim();
+  if (brandCol) rec.brand = brandCol; // optional Brand column
 
   if (protocol) {
     if (!PROTOCOLS.includes(protocol)) return `Invalid protocol "${protocol}"`;
@@ -257,6 +323,8 @@ export function dedupeKey(p: Record<string, unknown>): string {
     p.category,
     custom ? slug(p.device_name) || lc(p.device_name) : '',
     p.protocol, p.gang, typeOf(p as { category?: unknown; device_name?: unknown; intercom_type?: unknown }),
+    // cameras, mesh systems and hubs are told apart by brand and model, not only by their configuration columns
+    ['camera', 'wifi_camera', 'mesh_wifi', 'zigbee_hub', 'matter_hub'].includes(String(p.category)) ? `${slug(p.brand)}|${slug(p.device_name)}` : '',
     p.camera_resolution, p.camera_type, p.nvr_channels, p.hdd_capacity, p.switch_ports, p.switch_type,
   ].map(lc).join('|');
 }
@@ -280,6 +348,8 @@ export function misfiledPatch(r: {
     gang: m.gang ?? null,
     intercom_type: m.intercom_type ?? null,
     camera_resolution: m.camera_resolution ?? null,
+    camera_type: m.camera_type ?? null,
+    brand: m.brand ?? null,
     nvr_channels: m.nvr_channels ?? null,
     hdd_capacity: m.hdd_capacity ?? null,
     switch_ports: m.switch_ports ?? null,

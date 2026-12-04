@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
-import type { Device, Room, Protocol, CameraResolution, CameraType, HDDCapacity, MemoryCardCapacity, NVRChannels, WiFiCameraBrand } from '@/types/types';
+import type { Device, DevicePrice, Room, Protocol, CameraResolution, CameraType, HDDCapacity, MemoryCardCapacity, NVRChannels, WiFiCameraBrand } from '@/types/types';
 import { useOptionPrices } from '@/hooks/useOptionPrices';
 
 interface CCTVSecuritySectionProps {
@@ -22,7 +22,9 @@ const CAMERA_RESOLUTIONS: { value: CameraResolution; label: string }[] = [
   { value: '2mp', label: '2 MP' },
   { value: '3mp', label: '3 MP' },
   { value: '4mp', label: '4 MP' },
-  { value: '6mp', label: '6 MP' }
+  { value: '5mp', label: '5 MP' },
+  { value: '6mp', label: '6 MP' },
+  { value: '8mp', label: '8 MP' }
 ];
 
 const CAMERA_TYPES: { value: CameraType; label: string }[] = [
@@ -57,6 +59,15 @@ const SWITCH_PORTS = [
   { value: '24', label: '24 Port' }
 ];
 
+/** brand written inside a product name, used when the price row has no Brand */
+const BRAND_IN_NAME: Array<[RegExp, string]> = [
+  [/hikvision|hilook/i, 'Hikvision'], [/dahua/i, 'Dahua'], [/tapo/i, 'TP-Link Tapo'], [/tp-?link/i, 'TP-Link'],
+  [/ezviz|ezvis/i, 'Ezviz'], [/imou/i, 'Imou'], [/uniview|\bunv\b/i, 'Uniview'], [/reolink/i, 'Reolink'],
+  [/mercusys/i, 'Mercusys'], [/tenda/i, 'Tenda'], [/xiaomi|mijia/i, 'Xiaomi'], [/aqara/i, 'Aqara'], [/tuya/i, 'Tuya'],
+];
+const brandInName = (t: string) => BRAND_IN_NAME.find(([re]) => re.test(t))?.[1] ?? '';
+const mpOf = (t: string) => t.match(/(\d+(?:\.\d+)?)\s*mp/i)?.[1] ?? '';
+
 export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, isEditMode = false, refreshKey = 0 }: CCTVSecuritySectionProps) {
   const [roomId, setRoomId] = useState<string>('');
   const [deviceType, setDeviceType] = useState<'camera' | 'wifi_camera' | 'nvr' | 'hdd' | 'memory_card' | 'network_switch' | 'cctv_security'>('camera');
@@ -65,6 +76,11 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
   const [cameraResolution, setCameraResolution] = useState<CameraResolution>('2mp');
   const [cameraType, setCameraType] = useState<CameraType>('indoor');
   
+  // Cameras come from the price list: pick one (megapixels, brand and price are filled in) or choose Custom
+  const [priceRows, setPriceRows] = useState<DevicePrice[]>([]);
+  const [cameraPick, setCameraPick] = useState(''); // '' = nothing yet, 'custom' = enter by hand, else a price-list row id
+  const [cameraBrand, setCameraBrand] = useState('');
+
   // WiFi Camera fields
   const [wifiCameraBrand, setWifiCameraBrand] = useState<WiFiCameraBrand>('ezvis');
   const [customBrand, setCustomBrand] = useState('');
@@ -94,6 +110,80 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
     { category: 'network_switch', protocol: 'lan' },
   ], [refreshKey]);
 
+  useEffect(() => {
+    let live = true;
+    devicePricesApi.getAll().then((all) => { if (live) setPriceRows(all); }).catch(() => { if (live) setPriceRows([]); });
+    return () => { live = false; };
+  }, [refreshKey]);
+
+  const isCameraType = deviceType === 'camera' || deviceType === 'wifi_camera';
+
+  // changing between wired camera / Wi-Fi camera / other types starts the pick over
+  useEffect(() => {
+    setCameraPick('');
+    if (deviceType === 'camera' || deviceType === 'wifi_camera') setUnitPrice(0);
+  }, [deviceType]);
+
+  // ---- cameras are read from the price list ----
+  // megapixels, brand and indoor/outdoor come from the price row (its columns, or its name when the columns are empty)
+  const cameraMeta = (r: DevicePrice) => {
+    const name = String(r.device_name ?? '').trim();
+    const text = `${name} ${r.model ?? ''}`;
+    const mp = r.camera_resolution ? `${Number.parseInt(r.camera_resolution)} MP` : mpOf(text) ? `${mpOf(text)} MP` : '';
+    const kind = r.camera_type ? r.camera_type.charAt(0).toUpperCase() + r.camera_type.slice(1)
+      : /outdoor/i.test(text) ? 'Outdoor' : /indoor/i.test(text) ? 'Indoor' : '';
+    return { brand: String(r.brand ?? '').trim() || brandInName(text), mp, kind };
+  };
+  // a camera price is a camera/wifi_camera row, or a product that was added to the price list under its own name
+  const isCameraRow = (r: DevicePrice) => {
+    if (r.category === 'camera' || r.category === 'wifi_camera') return true;
+    if (r.category !== 'custom_device') return false;
+    return /camera|cctv|كاميرا/i.test(`${r.device_name ?? ''} ${r.model ?? ''}`);
+  };
+  const cameraKindOf = (r: DevicePrice): 'camera' | 'wifi_camera' =>
+    r.category === 'wifi_camera' || String(r.protocol ?? '').toLowerCase() === 'wifi' || /wi-?fi|wireless/i.test(String(r.device_name ?? ''))
+      ? 'wifi_camera' : 'camera';
+
+  // "Hikvision · 4 MP · Outdoor — EGP 2,100": everything the price list says about the camera
+  const cameraLabel = (r: DevicePrice) => {
+    const { brand, mp, kind } = cameraMeta(r);
+    let name = String(r.device_name ?? '').trim();
+    if (brand && name.toLowerCase().startsWith(brand.toLowerCase())) name = name.slice(brand.length).trim();
+    const parts = [
+      brand,
+      name,
+      mp && !/\d\s*mp/i.test(name) ? mp : '',
+      kind && !name.toLowerCase().includes(kind.toLowerCase()) ? kind : '',
+    ].filter((x): x is string => !!x);
+    const seen = new Set<string>();
+    const uniq = parts.filter((x) => { const k = x.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+    return uniq.length ? uniq.join(' · ') : 'Camera';
+  };
+  const cameraOptions = priceRows
+    .filter((r) => isCameraRow(r) && cameraKindOf(r) === deviceType && Number(r.unit_price) > 0)
+    .sort((a, b) => Number(a.unit_price) - Number(b.unit_price));
+  const pickedRow = cameraOptions.find((r) => r.id === cameraPick);
+
+  const pickCamera = (id: string) => {
+    setCameraPick(id);
+    if (id === 'custom') { setUnitPrice(0); return; }
+    const r = cameraOptions.find((x) => x.id === id);
+    if (!r) return;
+    setUnitPrice(Number(r.unit_price));
+    const { brand, mp, kind } = cameraMeta(r);
+    if (r.camera_resolution) setCameraResolution(r.camera_resolution as CameraResolution);
+    else if (mp) setCameraResolution(`${Number.parseInt(mp)}mp` as CameraResolution);
+    if (r.camera_type) setCameraType(r.camera_type as CameraType);
+    else if (kind === 'Indoor' || kind === 'Outdoor') setCameraType(kind.toLowerCase() as CameraType);
+    if (deviceType === 'wifi_camera') {
+      setWifiCameraBrand('custom');
+      setCustomBrand(brand);
+      setWifiCameraModel(String(r.model ?? r.device_name ?? '').trim());
+    } else {
+      setCameraBrand(brand);
+    }
+  };
+
   const cctvDevices = devices.filter(d => 
     d.category === 'camera' || 
     d.category === 'wifi_camera' ||
@@ -111,14 +201,10 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
   const loadPrice = async () => {
     let price = 0;
     
-    if (deviceType === 'camera') {
-      price = await devicePricesApi.getPrice('camera', 'wired', undefined, undefined);
-      const resMultiplier = cameraResolution === '2mp' ? 1 : cameraResolution === '3mp' ? 1.2 : cameraResolution === '4mp' ? 1.5 : 2;
-      price = (price || 150) * resMultiplier;
-    } else if (deviceType === 'wifi_camera') {
-      price = await devicePricesApi.getPrice('wifi_camera', 'wifi', undefined, undefined);
-      price = price || 100;
-    } else if (deviceType === 'nvr') {
+    // cameras are priced by the camera picked from the price list (or typed by hand): nothing is guessed here
+    if (deviceType === 'camera' || deviceType === 'wifi_camera') return;
+
+    if (deviceType === 'nvr') {
       price = await devicePricesApi.getPrice('nvr', 'wired', undefined, undefined);
       const channelMultiplier = nvrChannels === '4ch' ? 1 : nvrChannels === '8ch' ? 1.5 : 2;
       price = (price || 300) * channelMultiplier;
@@ -147,6 +233,15 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
       return;
     }
 
+    if (isCameraType && !cameraPick) {
+      toast({
+        title: 'Choose a camera',
+        description: 'Pick a camera from the price list, or choose Custom and enter it yourself.',
+        variant: 'destructive'
+      });
+      return;
+    }
+
     try {
       const baseDevice = {
         room_id: roomId,
@@ -159,12 +254,21 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
 
 
       if (deviceType === 'camera') {
+        const meta = pickedRow ? cameraMeta(pickedRow) : null;
         const deviceData = {
           ...baseDevice,
           category: 'camera' as const,
           protocol: 'wired' as Protocol,
-          camera_resolution: cameraResolution,
-          camera_type: cameraType
+          // a camera picked from the price list keeps exactly what the price list says; a custom one uses what was typed
+          camera_resolution: pickedRow
+            ? ((pickedRow.camera_resolution as CameraResolution | undefined) ?? (meta?.mp ? `${Number.parseInt(meta.mp)}mp` as CameraResolution : undefined))
+            : cameraResolution,
+          camera_type: pickedRow
+            ? ((pickedRow.camera_type as CameraType | undefined) ?? (meta?.kind ? (meta.kind.toLowerCase() as CameraType) : undefined))
+            : cameraType,
+          brand: (pickedRow ? meta?.brand : cameraBrand.trim()) || undefined,
+          model: pickedRow?.model ? String(pickedRow.model).trim() : undefined,
+          ...(pickedRow?.intercom_type ? { intercom_type: pickedRow.intercom_type } : {})
         };
         if (isEditMode) {
           newDevice = {
@@ -196,7 +300,13 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
           protocol: 'wifi' as Protocol,
           brand: brandToSave,
           model: wifiCameraModel || undefined,
-          memory_card_capacity: memoryCardCapacity
+          memory_card_capacity: memoryCardCapacity,
+          camera_resolution: pickedRow
+            ? ((pickedRow.camera_resolution as CameraResolution | undefined) ?? (cameraMeta(pickedRow).mp ? `${Number.parseInt(cameraMeta(pickedRow).mp)}mp` as CameraResolution : undefined))
+            : cameraResolution,
+          camera_type: pickedRow
+            ? ((pickedRow.camera_type as CameraType | undefined) ?? (cameraMeta(pickedRow).kind ? (cameraMeta(pickedRow).kind.toLowerCase() as CameraType) : undefined))
+            : cameraType
         };
         if (isEditMode) {
           newDevice = {
@@ -310,6 +420,9 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
         onDevicesChange([...devices, newDevice]);
         setRoomId('');
         setQuantity(1);
+        setCameraPick('');
+        setCameraBrand('');
+        if (isCameraType) setUnitPrice(0);
         
         toast({
           title: 'Success',
@@ -445,11 +558,11 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
 
   const getDeviceDetails = (device: Device) => {
     if (device.category === 'camera') {
-      return `${CAMERA_RESOLUTIONS.find(r => r.value === device.camera_resolution)?.label || device.camera_resolution} - ${device.camera_type}`;
+      return [device.brand, CAMERA_RESOLUTIONS.find(r => r.value === device.camera_resolution)?.label || device.camera_resolution, device.camera_type, device.model]
+        .filter(Boolean).join(' · ');
     } else if (device.category === 'wifi_camera') {
-      const brandLabel = device.brand || 'Unknown';
-      const modelLabel = device.model ? ` - ${device.model}` : '';
-      return `${brandLabel}${modelLabel}`;
+      return [device.brand || 'Unknown', device.camera_resolution ? `${Number.parseInt(device.camera_resolution)} MP` : '', device.camera_type, device.model]
+        .filter(Boolean).join(' · ');
     } else if (device.category === 'nvr') {
       return `${NVR_CHANNELS.find(c => c.value === device.nvr_channels)?.label || device.nvr_channels}`;
     } else if (device.category === 'hdd') {
@@ -481,8 +594,8 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="camera">{`Camera${fmtDevice('camera', 'wired') ? ` — ${fmtDevice('camera', 'wired')}` : ''}`}</SelectItem>
-                  <SelectItem value="wifi_camera">{`WiFi Camera${fmtDevice('wifi_camera', 'wifi') ? ` — ${fmtDevice('wifi_camera', 'wifi')}` : ''}`}</SelectItem>
+                  <SelectItem value="camera">Camera</SelectItem>
+                  <SelectItem value="wifi_camera">WiFi Camera</SelectItem>
                   <SelectItem value="nvr">{`NVR${fmtDevice('nvr', 'wired') ? ` — ${fmtDevice('nvr', 'wired')}` : ''}`}</SelectItem>
                   <SelectItem value="hdd">HDD</SelectItem>
                   <SelectItem value="memory_card">Memory Card</SelectItem>
@@ -508,8 +621,32 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
               </Select>
             </div>
 
-            {deviceType === 'camera' && (
+            {isCameraType && (
+              <div className="space-y-2 md:col-span-2">
+                <Label>Camera (from price list)</Label>
+                <Select value={cameraPick} onValueChange={pickCamera}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={cameraOptions.length ? 'Select a camera...' : 'No cameras in the price list - choose Custom'} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {cameraOptions.map((r) => (
+                      <SelectItem key={r.id} value={r.id}>
+                        {cameraLabel(r)} — EGP {Number(r.unit_price).toLocaleString()}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value="custom">Custom (enter brand, MP and price myself)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {deviceType === 'camera' && cameraPick === 'custom' && (
               <>
+                <div className="space-y-2">
+                  <Label>Brand</Label>
+                  <Input type="text" value={cameraBrand} onChange={(e) => setCameraBrand(e.target.value)} placeholder="e.g. Hikvision" />
+                </div>
+
                 <div className="space-y-2">
                   <Label>Resolution</Label>
                   <Select value={cameraResolution} onValueChange={(v) => setCameraResolution(v as CameraResolution)}>
@@ -544,7 +681,7 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
               </>
             )}
 
-            {deviceType === 'wifi_camera' && (
+            {deviceType === 'wifi_camera' && cameraPick === 'custom' && (
               <>
                 <div className="space-y-2">
                   <Label>Brand</Label>
@@ -584,7 +721,43 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Memory Card Capacity</Label>
+                  <Label>Resolution</Label>
+                  <Select value={cameraResolution} onValueChange={(v) => setCameraResolution(v as CameraResolution)}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CAMERA_RESOLUTIONS.map(res => (
+                        <SelectItem key={res.value} value={res.value}>
+                          {res.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Type</Label>
+                  <Select value={cameraType} onValueChange={(v) => setCameraType(v as CameraType)}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CAMERA_TYPES.map(type => (
+                        <SelectItem key={type.value} value={type.value}>
+                          {type.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+              </>
+            )}
+
+            {deviceType === 'wifi_camera' && cameraPick !== '' && (
+                <div className="space-y-2">
+                <Label>Memory Card Capacity</Label>
                   <Select value={memoryCardCapacity} onValueChange={(v) => setMemoryCardCapacity(v as MemoryCardCapacity)}>
                     <SelectTrigger>
                       <SelectValue />
@@ -598,7 +771,6 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
                     </SelectContent>
                   </Select>
                 </div>
-              </>
             )}
 
             {deviceType === 'nvr' && (

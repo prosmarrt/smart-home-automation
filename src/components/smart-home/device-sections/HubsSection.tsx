@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -8,7 +8,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Trash2, Plus } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
-import type { Device, Room, DeviceCategory, Protocol } from '@/types/types';
+import type { Device, DevicePrice, Room, DeviceCategory, Protocol, IntercomType } from '@/types/types';
+import { typeLabel } from '@/hooks/useDeviceTypes';
 
 interface HubsSectionProps {
   defaultProtocol?: Protocol;
@@ -26,6 +27,8 @@ export default function HubsSection({
   refreshKey = 0
 }: HubsSectionProps, isEditMode = false) {
   const [hubType, setHubType] = useState<'zigbee' | 'matter'>('zigbee');
+  const [hubVariant, setHubVariant] = useState(''); // wired / wireless ... from the price list
+  const [hubRows, setHubRows] = useState<DevicePrice[]>([]);
   const [roomId, setRoomId] = useState<string>('unassigned');
   const [quantity, setQuantity] = useState(1);
   const [unitPrice, setUnitPrice] = useState(0);
@@ -36,15 +39,76 @@ export default function HubsSection({
   const matterHubs = devices.filter(d => d.category === 'matter_hub');
 
   useEffect(() => {
-    loadPrice();
-  }, [hubType, refreshKey]);
+    let live = true;
+    devicePricesApi.getAll().then((all) => {
+      if (live) setHubRows(all.filter((r) => (r.category === 'zigbee_hub' || r.category === 'matter_hub'
+        || (r.category === 'custom_device' && /hub|gateway/i.test(`${r.device_name ?? ''} ${r.model ?? ''}`))) && Number(r.unit_price) > 0));
+    }).catch(() => { if (live) setHubRows([]); });
+    return () => { live = false; };
+  }, [refreshKey]);
+
+  const hubKindOf = (r: DevicePrice): 'zigbee' | 'matter' => {
+    if (r.category === 'matter_hub') return 'matter';
+    if (r.category === 'zigbee_hub') return 'zigbee';
+    return /matter/i.test(`${r.device_name ?? ''} ${r.model ?? ''}`) ? 'matter' : 'zigbee';
+  };
+  // wired (LAN) / wireless (Wi-Fi): the Type of the price row, its name, or its protocol
+  const hubVariantOf = (r: DevicePrice) => {
+    const direct = String(r.intercom_type ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+    if (direct) return direct;
+    const text = `${r.device_name ?? ''} ${r.model ?? ''}`.toLowerCase();
+    if (/wireless|wi-?fi/.test(text)) return 'wireless';
+    if (/wired|\blan\b|ethernet/.test(text)) return 'wired';
+    const proto = String(r.protocol ?? '').toLowerCase();
+    if (proto === 'wifi') return 'wireless';
+    if (proto === 'lan' || proto === 'wired') return 'wired';
+    return '';
+  };
+
+  // one option per hub kind and type in the price list: Zigbee Hub - Wired, Zigbee Hub - Wireless, Matter Hub - Wired ...
+  const hubOptions = (() => {
+    const map = new Map<string, { value: string; kind: 'zigbee' | 'matter'; variant: string; price: number; label: string; row: DevicePrice }>();
+    for (const r of hubRows) {
+      const kind = hubKindOf(r);
+      const variant = hubVariantOf(r);
+      const value = `${kind}:${variant}`;
+      const price = Number(r.unit_price);
+      const have = map.get(value);
+      if (!have || price < have.price) {
+        map.set(value, { value, kind, variant, price, row: r, label: `${kind === 'zigbee' ? 'Zigbee' : 'Matter'} Hub${variant ? ` — ${typeLabel(variant)}` : ''}` });
+      }
+    }
+    return [...map.values()].sort((a, b) => (a.kind === b.kind ? a.label.localeCompare(b.label) : a.kind === 'zigbee' ? -1 : 1));
+  })();
+  const chosenOption = hubOptions.find((o) => o.kind === hubType && o.variant === hubVariant);
+  // the price list already answers this: the old lookup must not overwrite the price of the option picked
+  const hasOptionsRef = useRef(false);
+  hasOptionsRef.current = hubOptions.length > 0;
+
+  // the first option is selected once the price list is loaded
+  useEffect(() => {
+    if (hubOptions.length > 0 && !hubOptions.some((o) => o.kind === hubType && o.variant === hubVariant)) {
+      setHubType(hubOptions[0].kind);
+      setHubVariant(hubOptions[0].variant);
+    }
+  }, [hubRows]);
+
+  useEffect(() => {
+    if (chosenOption) setUnitPrice(chosenOption.price);
+  }, [hubType, hubVariant, hubRows]);
 
   const loadPrice = async () => {
+    if (hasOptionsRef.current) return; // priced from the option picked from the price list
     const category: DeviceCategory = hubType === 'zigbee' ? 'zigbee_hub' : 'matter_hub';
     const protocol = hubType === 'zigbee' ? 'zigbee' : 'matter';
     const price = await devicePricesApi.getPrice(category, protocol, undefined, undefined);
-    setUnitPrice(price);
+    if (!hasOptionsRef.current) setUnitPrice(price);
   };
+
+  // no hub in the price list yet: the old lookup by protocol is used
+  useEffect(() => {
+    loadPrice();
+  }, [hubType, refreshKey, hubRows]);
 
   const handleAdd = async () => {
     try {
@@ -52,16 +116,21 @@ export default function HubsSection({
       const newDevice = await devicesApi.create({
         category,
         room_id: roomId === 'unassigned' ? null : roomId,
+        intercom_type: (hubVariant || undefined) as IntercomType | undefined,
         protocol: hubType === 'zigbee' ? 'zigbee' : 'matter',
         quantity,
-        unit_price: unitPrice,
-        vat_rate: 0
+        unit_price: unitPrice > 0 ? unitPrice : (chosenOption?.price ?? 0),
+        vat_rate: 0,
+        // what the price list says about this hub, so the quotation shows which one it is
+        brand: chosenOption ? (String(chosenOption.row.brand ?? '').trim() || undefined) : undefined,
+        model: chosenOption ? (String(chosenOption.row.model ?? '').trim() || undefined) : undefined,
+        device_name: chosenOption ? (String(chosenOption.row.device_name ?? '').trim() || undefined) : undefined
       });
       onDevicesChange([...devices, newDevice]);
       setQuantity(1);
       toast({
         title: 'Success',
-        description: `${hubType === 'zigbee' ? 'Zigbee' : 'Matter'} hub added successfully`
+        description: `${chosenOption?.label ?? (hubType === 'zigbee' ? 'Zigbee Hub' : 'Matter Hub')} added successfully`
       });
     } catch (error) {
       toast({
@@ -138,7 +207,15 @@ export default function HubsSection({
     try {
       const category: DeviceCategory = type === 'zigbee' ? 'zigbee_hub' : 'matter_hub';
       const protocol = type === 'zigbee' ? 'zigbee' : 'matter';
-      const defaultPrice = await devicePricesApi.getPrice(category, protocol);
+      // the hub this tab is showing: the one chosen above when it belongs to this tab, else the first one of its kind
+      const opt = hubOptions.find((o) => o.kind === type && o.variant === hubVariant) ?? hubOptions.find((o) => o.kind === type);
+      const defaultPrice = opt ? opt.price : await devicePricesApi.getPrice(category, protocol);
+      const extra = {
+        intercom_type: (opt?.variant || undefined) as IntercomType | undefined,
+        brand: opt ? (String(opt.row.brand ?? '').trim() || undefined) : undefined,
+        model: opt ? (String(opt.row.model ?? '').trim() || undefined) : undefined,
+        device_name: opt ? (String(opt.row.device_name ?? '').trim() || undefined) : undefined
+      };
 
       if (isEditMode) {
         const newDevice: Device = {
@@ -150,9 +227,8 @@ export default function HubsSection({
         protocol,
         quantity: 1,
         unit_price: defaultPrice,
-        vat_rate: 0
-      ,
-          device_name: undefined,
+        vat_rate: 0,
+        ...extra,
           
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
@@ -165,14 +241,15 @@ export default function HubsSection({
         protocol,
         quantity: 1,
         unit_price: defaultPrice,
-        vat_rate: 0
+        vat_rate: 0,
+        ...extra
       });
         onDevicesChange([...devices, device]);
       }
       
       toast({
         title: 'Success',
-        description: `${type === 'zigbee' ? 'Zigbee' : 'Matter'} hub added successfully. You can now edit its details.`
+        description: `${opt?.label ?? (type === 'zigbee' ? 'Zigbee Hub' : 'Matter Hub')} added successfully. You can now edit its details.`
       });
     } catch (error) {
       toast({
@@ -209,6 +286,10 @@ export default function HubsSection({
               return (
                 <Card key={device.id}>
                   <CardContent className="pt-6">
+                    <p className="text-sm font-medium mb-3">
+                      {[device.brand, device.device_name, device.model, device.intercom_type ? typeLabel(String(device.intercom_type)) : '']
+                        .filter(Boolean).join(' · ') || (device.category === 'zigbee_hub' ? 'Zigbee Hub' : 'Matter Hub')}
+                    </p>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
                       <div className="space-y-2">
                         <Label>Room</Label>
@@ -289,16 +370,29 @@ export default function HubsSection({
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             <div className="space-y-2">
               <Label>Hub Type</Label>
-              <Select value={hubType} onValueChange={(v: 'zigbee' | 'matter') => {
-                setHubType(v);
-                setUnitPrice(v === 'zigbee' ? 80 : 90);
-              }}>
+              <Select
+                value={chosenOption?.value ?? (hubOptions.length ? '' : `${hubType}:${hubVariant}`)}
+                onValueChange={(v: string) => {
+                  const [kind, variant = ''] = v.split(':');
+                  setHubType(kind as 'zigbee' | 'matter');
+                  setHubVariant(variant);
+                  if (hubOptions.length === 0) setUnitPrice(kind === 'zigbee' ? 80 : 90);
+                }}
+              >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder="Choose a hub" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="zigbee">Zigbee Hub</SelectItem>
-                  <SelectItem value="matter">Matter Hub</SelectItem>
+                  {hubOptions.length === 0 ? (
+                    <>
+                      <SelectItem value="zigbee:">Zigbee Hub</SelectItem>
+                      <SelectItem value="matter:">Matter Hub</SelectItem>
+                    </>
+                  ) : (
+                    hubOptions.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>{o.label} — EGP {o.price.toLocaleString()}</SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
             </div>
@@ -344,7 +438,7 @@ export default function HubsSection({
 
           <Button onClick={handleAdd} className="w-full">
             <Plus className="h-4 w-4 mr-2" />
-            Add {hubType === 'zigbee' ? 'Zigbee' : 'Matter'} Hub
+            Add {chosenOption?.label ?? (hubType === 'zigbee' ? 'Zigbee Hub' : 'Matter Hub')}
           </Button>
         </CardContent>
       </Card>
