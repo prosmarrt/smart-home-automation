@@ -91,6 +91,13 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
     return Array.from(seen.values());
   })();
   const chosenBrand = brandSel === OTHER_BRAND ? brandOther.trim() : brandSel;
+  // picking a price-list row preselects its brand; the user can still change it
+  const presetBrand = (raw: unknown) => {
+    const b = String(raw ?? '').trim();
+    if (!b) { setBrandSel(''); setBrandOther(''); return; }
+    const hit = brandOptions.find((x) => x.toLowerCase() === b.toLowerCase());
+    if (hit) { setBrandSel(hit); setBrandOther(''); } else { setBrandSel(OTHER_BRAND); setBrandOther(b); }
+  };
 
   // every network switch in the price list is offered, with its port count, brand and price
   const switchOptions = priceRows
@@ -107,6 +114,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
     if (!r) return;
     setUnitPrice(Number(r.unit_price));
     if (r.switch_ports) setSwitchPorts(String(r.switch_ports));
+    presetBrand(r.brand);
   };
 
   const pickMesh = (id: string) => {
@@ -116,6 +124,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
     if (!r) return;
     setUnitPrice(Number(r.unit_price));
     setMeshModel(String(r.device_name ?? r.model ?? '').trim());
+    presetBrand(r.brand);
   };
 
   useEffect(() => {
@@ -174,7 +183,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
       // Prepare brand and model based on device type
       const meshName = pickedMesh ? (pickedMesh.device_name || pickedMesh.model || meshLabel(pickedMesh)) : meshModel.trim();
       const pickedRow = deviceType === 'mesh_wifi' ? pickedMesh : deviceType === 'network_switch' ? pickedSwitch : undefined;
-      const brand = (pickedRow ? String(pickedRow.brand ?? '').trim() : chosenBrand) || undefined;
+      const brand = (chosenBrand || (pickedRow ? String(pickedRow.brand ?? '').trim() : '')) || undefined;
       const model = deviceType === 'access_point' ? accessPointModel : undefined;
       
       if (isEditMode) {
@@ -448,7 +457,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {(deviceType === 'mesh_wifi' || deviceType === 'network_switch' ? (deviceType === 'mesh_wifi' ? meshPick : switchPick) === 'custom' : true) && (
+            {(
               <div className="space-y-2">
                 <Label>Brand</Label>
                 <Select value={brandSel} onValueChange={setBrandSel}>
