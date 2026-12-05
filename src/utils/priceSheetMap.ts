@@ -200,9 +200,27 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
     rec.category = 'camera'; rec.camera_resolution = `${m[1]}mp`; rec.device_name = `Bullet Camera ${m[1]}MP`; protocol = 'wired';
   } else if ((m = name.match(/^(?:network_video_recorder|nvr)_(\d+)(?:port|ch)?$/))) {
     rec.category = 'nvr'; rec.nvr_channels = `${m[1]}ch`; protocol = 'wired';
-  } else if ((m = name.match(/^switch_(\d+)_port/))) {
-    rec.category = 'network_switch'; rec.switch_ports = m[1]; rec.switch_type = name.includes('poe') ? 'poe' : 'standard'; protocol = 'lan';
-    if (name.includes('tenda')) rec.brand = 'Tenda';
+  } else if (
+    !/(light|touch|mini|shutter|curtain|dimmer)/.test(name) &&
+    (/(^|_)(network|poe|ethernet|gigabit|lan)_switch(_|$)/.test(name) || /^switch_/.test(name) || /^switch$/.test(name) || /(^|_)\d+_?port(s)?(_|$)/.test(name) && /switch/.test(name))
+  ) {
+    // any network switch ("Network Switch", "Switch 8 Port PoE", "Tenda 16 Port Switch"): always the Network tab, with a port choice.
+    // The port count can be written in the name or in the Type / Gang / Protocol column ("8", "8 port", "24p").
+    rec.category = 'network_switch';
+    const portsIn = (t: string) => t.match(/(\d+)_?p(?:ort|orts)?(?:_|$)/)?.[1] ?? t.match(/^(\d+)$/)?.[1];
+    const fromName = name.match(/(\d+)_?p(?:orts?)?(?:_|$)/)?.[1] ?? name.match(/(?:^|_)switch_(\d+)(?:_|$)/)?.[1];
+    const fromCol = [variant, protocol, gang].map((x) => (x ? portsIn(String(x)) : undefined)).find(Boolean);
+    const ports = fromName ?? fromCol;
+    if (ports) rec.switch_ports = ports;
+    if (!fromName && fromCol) {
+      if (variant && portsIn(variant) === fromCol) variant = undefined;
+      if (gang && portsIn(gang) === fromCol) gang = undefined;
+    }
+    if (protocol && portsIn(protocol)) protocol = undefined;
+    rec.switch_type = /poe/.test(`${name}_${variant ?? ''}`) ? 'poe' : 'standard';
+    if (variant && /^(poe|standard|unmanaged|managed)$/.test(variant)) variant = undefined;
+    protocol = 'lan';
+    rec.brand = brandFromName(name);
   } else if (name === 'hard_disk_drive' || name === 'hdd') {
     rec.category = 'hdd';
     const cap = protocol ?? variant;
@@ -324,7 +342,7 @@ export function dedupeKey(p: Record<string, unknown>): string {
     custom ? slug(p.device_name) || lc(p.device_name) : '',
     p.protocol, p.gang, typeOf(p as { category?: unknown; device_name?: unknown; intercom_type?: unknown }),
     // cameras, mesh systems and hubs are told apart by brand and model, not only by their configuration columns
-    ['camera', 'wifi_camera', 'mesh_wifi', 'zigbee_hub', 'matter_hub'].includes(String(p.category)) ? `${slug(p.brand)}|${slug(p.device_name)}` : '',
+    ['camera', 'wifi_camera', 'mesh_wifi', 'zigbee_hub', 'matter_hub', 'network_switch'].includes(String(p.category)) ? `${slug(p.brand)}|${slug(p.device_name)}` : '',
     p.camera_resolution, p.camera_type, p.nvr_channels, p.hdd_capacity, p.switch_ports, p.switch_type,
   ].map(lc).join('|');
 }

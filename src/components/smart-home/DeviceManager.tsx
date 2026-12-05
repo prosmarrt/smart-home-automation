@@ -62,7 +62,7 @@ export default function DeviceManager({ rooms, devices, onDevicesChange, isEditM
     { value: 'alexa-devices', label: 'Alexa Devices', icon: Speaker, count: null },
     { value: 'central-control-screens', label: 'Central Control Screens', icon: Monitor, count: null },
     { value: 'hubs', label: 'Hubs', icon: Server, count: getDeviceCount(['zigbee_hub', 'matter_hub', 'gateway']) },
-    { value: 'networking', label: 'Networking', icon: Wifi, count: getDeviceCount(['router', 'switch', 'access_point', 'poe_switch', 'mesh_wifi', 'cat6_cable', 'bracket', 'networking']) },
+    { value: 'networking', label: 'Networking', icon: Wifi, count: getDeviceCount(['router', 'switch', 'access_point', 'poe_switch', 'network_switch', 'mesh_wifi', 'cat6_cable', 'bracket', 'networking']) },
     { value: 'custom', label: 'Custom', icon: Package, count: getDeviceCount(['custom']) }
   ];
 

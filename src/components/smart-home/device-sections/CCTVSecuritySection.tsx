@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Camera, Video, HardDrive, Network, Trash2, CreditCard } from 'lucide-react';
+import { Plus, Camera, Video, HardDrive, Trash2, CreditCard } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -52,13 +52,6 @@ const MEMORY_CARD_CAPACITIES: { value: MemoryCardCapacity; label: string; price:
   { value: '1tb', label: '1 TB', price: 150 }
 ];
 
-const SWITCH_PORTS = [
-  { value: '4', label: '4 Port' },
-  { value: '8', label: '8 Port' },
-  { value: '16', label: '16 Port' },
-  { value: '24', label: '24 Port' }
-];
-
 /** brand written inside a product name, used when the price row has no Brand */
 const BRAND_IN_NAME: Array<[RegExp, string]> = [
   [/hikvision|hilook/i, 'Hikvision'], [/dahua/i, 'Dahua'], [/tapo/i, 'TP-Link Tapo'], [/tp-?link/i, 'TP-Link'],
@@ -70,7 +63,7 @@ const mpOf = (t: string) => t.match(/(\d+(?:\.\d+)?)\s*mp/i)?.[1] ?? '';
 
 export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, isEditMode = false, refreshKey = 0 }: CCTVSecuritySectionProps) {
   const [roomId, setRoomId] = useState<string>('');
-  const [deviceType, setDeviceType] = useState<'camera' | 'wifi_camera' | 'nvr' | 'hdd' | 'memory_card' | 'network_switch' | 'cctv_security'>('camera');
+  const [deviceType, setDeviceType] = useState<'camera' | 'wifi_camera' | 'nvr' | 'hdd' | 'memory_card' | 'cctv_security'>('camera');
   
   // Camera fields
   const [cameraResolution, setCameraResolution] = useState<CameraResolution>('2mp');
@@ -95,8 +88,6 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
   // Memory Card fields
   const [memoryCardCapacity, setMemoryCardCapacity] = useState<MemoryCardCapacity>('64gb');
   
-  // Network Switch fields
-  const [switchPorts, setSwitchPorts] = useState('8');
   
   const [quantity, setQuantity] = useState(1);
   const [unitPrice, setUnitPrice] = useState(0);
@@ -107,7 +98,6 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
     { category: 'camera', protocol: 'wired' },
     { category: 'wifi_camera', protocol: 'wifi' },
     { category: 'nvr', protocol: 'wired' },
-    { category: 'network_switch', protocol: 'lan' },
   ], [refreshKey]);
 
   useEffect(() => {
@@ -190,13 +180,12 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
     d.category === 'nvr' || 
     d.category === 'hdd' || 
     d.category === 'memory_card' ||
-    d.category === 'network_switch' ||
     d.category === 'cctv_security'
   );
 
   useEffect(() => {
     loadPrice();
-  }, [deviceType, cameraResolution, nvrChannels, hddCapacity, memoryCardCapacity, switchPorts, wifiCameraBrand, refreshKey]);
+  }, [deviceType, cameraResolution, nvrChannels, hddCapacity, memoryCardCapacity, wifiCameraBrand, refreshKey]);
 
   const loadPrice = async () => {
     let price = 0;
@@ -214,10 +203,6 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
     } else if (deviceType === 'memory_card') {
       const memoryCardOption = MEMORY_CARD_CAPACITIES.find(opt => opt.value === memoryCardCapacity);
       price = memoryCardOption?.price || 15;
-    } else if (deviceType === 'network_switch') {
-      price = await devicePricesApi.getPrice('network_switch', 'lan', undefined, undefined);
-      const portMultiplier = Number.parseInt(switchPorts) / 8;
-      price = (price || 100) * portMultiplier;
     }
     
     setUnitPrice(price);
@@ -377,25 +362,6 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
         } else {
           newDevice = await devicesApi.create(deviceData);
         }
-      } else if (deviceType === 'network_switch') {
-        const deviceData = {
-          ...baseDevice,
-          category: 'network_switch' as const,
-          protocol: 'lan' as Protocol,
-          port_count: Number.parseInt(switchPorts)
-        };
-        if (isEditMode) {
-          newDevice = {
-            id: `temp-${Date.now()}-${Math.random()}`,
-            user_id: "temp",
-            ...deviceData,
-            device_name: undefined,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString()
-          };
-        } else {
-          newDevice = await devicesApi.create(deviceData);
-        }
       } else if (deviceType === 'cctv_security') {
         const deviceData = {
           ...baseDevice,
@@ -537,7 +503,6 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
       case 'nvr': return 'NVR';
       case 'hdd': return 'HDD';
       case 'memory_card': return 'Memory Card';
-      case 'network_switch': return 'Network Switch';
       case 'cctv_security': return 'CCTV & Security';
       default: return 'Device';
     }
@@ -550,7 +515,6 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
       case 'nvr': return <Video className="h-4 w-4 text-primary" />;
       case 'hdd': return <HardDrive className="h-4 w-4 text-accent" />;
       case 'memory_card': return <CreditCard className="h-4 w-4 text-secondary" />;
-      case 'network_switch': return <Network className="h-4 w-4 text-info" />;
       case 'cctv_security': return <Camera className="h-4 w-4 text-primary" />;
       default: return null;
     }
@@ -569,8 +533,6 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
       return `${HDD_CAPACITIES.find(h => h.value === device.hdd_capacity)?.label || device.hdd_capacity}`;
     } else if (device.category === 'memory_card') {
       return `${MEMORY_CARD_CAPACITIES.find(m => m.value === device.memory_card_capacity)?.label || device.memory_card_capacity}`;
-    } else if (device.category === 'network_switch') {
-      return `${device.port_count} Port`;
     }
     return '';
   };
@@ -599,7 +561,6 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
                   <SelectItem value="nvr">{`NVR${fmtDevice('nvr', 'wired') ? ` — ${fmtDevice('nvr', 'wired')}` : ''}`}</SelectItem>
                   <SelectItem value="hdd">HDD</SelectItem>
                   <SelectItem value="memory_card">Memory Card</SelectItem>
-                  <SelectItem value="network_switch">{`Network Switch${fmtDevice('network_switch', 'lan') ? ` — ${fmtDevice('network_switch', 'lan')}` : ''}`}</SelectItem>
                   <SelectItem value="cctv_security">CCTV & Security (General)</SelectItem>
                 </SelectContent>
               </Select>
@@ -820,24 +781,6 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
                     {MEMORY_CARD_CAPACITIES.map(capacity => (
                       <SelectItem key={capacity.value} value={capacity.value}>
                         {capacity.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-
-            {deviceType === 'network_switch' && (
-              <div className="space-y-2">
-                <Label>Switch Ports</Label>
-                <Select value={switchPorts} onValueChange={setSwitchPorts}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SWITCH_PORTS.map(port => (
-                      <SelectItem key={port.value} value={port.value}>
-                        {port.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
