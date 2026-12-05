@@ -78,6 +78,10 @@ export default function HomePage() {
   });
   const [showBulkRoomDialog, setShowBulkRoomDialog] = useState(false);
   const clientInfoRef = useRef<ClientInfoSectionRef>(null);
+  // Remembers which (user, quotation) is already loaded, so a background session refresh does not reload everything
+  const loadedKeyRef = useRef<string | null>(null);
+  const hasLoadedOnce = useRef(false);
+  const DRAFT_KEY = 'quotation_draft_v2';
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { toast } = useToast();
   const { user, isAdmin, isLoading: authLoading } = useAuth();
@@ -91,7 +95,13 @@ export default function HomePage() {
   useEffect(() => {
     // Only load data after auth is confirmed
     if (!authLoading && user) {
-      loadData();
+      // The auth user object is re-created whenever the session refreshes (idle, tab refocus).
+      // Only reload when the user or the quotation really changed.
+      const key = `${user.id}|${editQuotationId ?? ''}`;
+      if (loadedKeyRef.current !== key) {
+        loadedKeyRef.current = key;
+        loadData();
+      }
     }
     const handleKeyPress = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.shiftKey && e.key === 'P') {
@@ -100,7 +110,7 @@ export default function HomePage() {
     };
     window.addEventListener('keydown', handleKeyPress);
     return () => window.removeEventListener('keydown', handleKeyPress);
-  }, [authLoading, user, editQuotationId]); // Re-run when editQuotationId changes
+  }, [authLoading, user?.id, editQuotationId]); // Re-run only when the user id or editQuotationId changes
 
   // Load pending users count for admin
   useEffect(() => {
@@ -203,9 +213,71 @@ export default function HomePage() {
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, [rooms, devices, editQuotationId, hasUnsavedChanges]);
 
+  // Local draft: keeps client info, rooms and devices in this browser so nothing is lost on navigation, refresh or idle
+  useEffect(() => {
+    if (loading || !user) return;
+    const t = setTimeout(() => {
+      try {
+        const client = clientInfoRef.current?.getClientInfo?.();
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({
+          key: `${user.id}|${editQuotationId ?? ''}`,
+          rooms, devices, client: client ?? null,
+          ts: new Date().toISOString()
+        }));
+      } catch (e) {
+        console.error('Draft backup failed:', e);
+      }
+    }, 800);
+    return () => clearTimeout(t);
+  }, [rooms, devices, loading, user?.id, editQuotationId]);
+
+  // Also snapshot client info every few seconds (the form keeps it internally, so typing does not trigger the effect above)
+  useEffect(() => {
+    if (loading || !user) return;
+    const id = setInterval(() => {
+      try {
+        const raw = localStorage.getItem(DRAFT_KEY);
+        const client = clientInfoRef.current?.getClientInfo?.();
+        if (!client) return;
+        const d = raw ? JSON.parse(raw) : { key: `${user.id}|${editQuotationId ?? ''}`, rooms, devices };
+        if (d.key !== `${user.id}|${editQuotationId ?? ''}`) return;
+        d.client = client;
+        d.ts = new Date().toISOString();
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+      } catch { /* ignore */ }
+    }, 3000);
+    return () => clearInterval(id);
+  }, [loading, user?.id, editQuotationId, rooms, devices]);
+
+  const readDraft = () => {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw || !user) return null;
+      const d = JSON.parse(raw);
+      if (d.key !== `${user.id}|${editQuotationId ?? ''}`) return null;
+      if (Date.now() - new Date(d.ts).getTime() > 7 * 24 * 3600 * 1000) return null;
+      return d as { rooms: Room[]; devices: Device[]; client: { client_name?: string; client_address?: string; client_phone?: string; project_code?: string } | null; ts: string };
+    } catch { return null; }
+  };
+
+  // After a load, put back any client info the form is missing
+  const restoreClientDraft = () => {
+    const d = readDraft();
+    const c = d?.client;
+    if (!c || !c.client_name || !clientInfoRef.current) return;
+    const current = clientInfoRef.current.getClientInfo?.();
+    if (current?.client_name) return; // form already has data, never overwrite
+    clientInfoRef.current.setClientInfoFromQuotation({
+      client_name: c.client_name,
+      client_address: c.client_address ?? '',
+      client_phone: c.client_phone ?? '',
+      project_code: c.project_code ?? ''
+    } as any);
+  };
+
   const loadData = async () => {
     try {
-      setLoading(true);
+      if (!hasLoadedOnce.current) setLoading(true);
       
       // If editing an existing quotation, load its data
       if (editQuotationId) {
@@ -232,8 +304,16 @@ export default function HomePage() {
         }
         
         // Load rooms and devices from quotation
-        const roomsData = quotation.rooms_data as Room[];
-        const devicesData = quotation.devices_data as Device[];
+        let roomsData = quotation.rooms_data as Room[];
+        let devicesData = quotation.devices_data as Device[];
+        // If this browser holds a newer unsaved draft of the same quotation, keep it
+        const draft = readDraft();
+        const savedAt = new Date((quotation as any).updated_at ?? 0).getTime();
+        if (draft && new Date(draft.ts).getTime() > savedAt &&
+            (draft.devices.length > devicesData.length || draft.rooms.length > roomsData.length)) {
+          roomsData = draft.rooms;
+          devicesData = draft.devices;
+        }
         setRooms(roomsData);
         setDevices(devicesData);
         setEditingQuotation(quotation);
@@ -249,6 +329,7 @@ export default function HomePage() {
               project_code: quotation.project_code
             });
           }
+          setTimeout(restoreClientDraft, 400);
         }, 100);
       } else {
         // Normal mode: load from database
@@ -265,6 +346,7 @@ export default function HomePage() {
           if (clientInfoRef.current) {
             clientInfoRef.current.loadClientInfo();
           }
+          setTimeout(restoreClientDraft, 600);
         }, 100);
       }
     } catch (error) {
@@ -288,6 +370,7 @@ export default function HomePage() {
         variant: 'destructive'
       });
     } finally {
+      hasLoadedOnce.current = true;
       setLoading(false);
     }
   };
@@ -467,6 +550,7 @@ export default function HomePage() {
       
       // Clear localStorage backup after successful auto-save
       localStorage.removeItem('quotation_state_backup');
+      localStorage.removeItem(DRAFT_KEY);
     } catch (error) {
       console.error('Auto-save failed:', error);
     } finally {
@@ -478,6 +562,7 @@ export default function HomePage() {
     try {
       setIsClearing(true);
       await clearAllQuotationData();
+      localStorage.removeItem(DRAFT_KEY);
       setRooms([]);
       setDevices([]);
       
@@ -623,6 +708,7 @@ export default function HomePage() {
         
         // Clear localStorage backup after successful save
         localStorage.removeItem('quotation_state_backup');
+        localStorage.removeItem(DRAFT_KEY);
         
         // Navigate to the updated quotation
         navigate(`/quotation/${editQuotationId}`);
@@ -638,6 +724,7 @@ export default function HomePage() {
         
         // Clear localStorage backup after successful save
         localStorage.removeItem('quotation_state_backup');
+        localStorage.removeItem(DRAFT_KEY);
         
         // Navigate to the new quotation
         navigate(`/quotation/${savedQuotation.id}`);
@@ -927,7 +1014,7 @@ export default function HomePage() {
           </div>
 
           {/* Overview & Devices Tab */}
-          <TabsContent value="overview" className="space-y-4 sm:space-y-8">
+          <TabsContent value="overview" forceMount className="space-y-4 sm:space-y-8 data-[state=inactive]:hidden">
             <ClientInfoSection ref={clientInfoRef} isEditMode={!!editingQuotation} />
             {!editQuotationId && (
               <div className="mt-3 flex justify-end">
