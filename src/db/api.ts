@@ -377,9 +377,11 @@ export const devicePricesApi = {
       data = result.data;
       error = result.error;
     } else if (existingPrice?.id) {
+      // the row was found by its configuration, so the payload's id is '' (a new row from the sheet): never send it as a uuid
+      const { id: _noId, ...updatePrice } = price as any;
       const result = await supabase
         .from('device_prices')
-        .update(price)
+        .update(updatePrice)
         .eq('id', existingPrice.id)
         .select()
         .single();
