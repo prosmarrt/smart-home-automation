@@ -84,6 +84,10 @@ const IMPLIED_VARIANT: Record<string, string> = {
   presence_sensor_ceiling_mount: 'ceiling_mount',
 };
 
+const ROLLER_BLIND_RE = /(^|_)roller_(blind|shade)s?(_|$)|(^|_)(blind|shade)_motor(_|$)|(^|_)motori[sz]ed_(blind|shade)s?(_|$)|رولر|رول\s*(بلايند|بلاند)/;
+/** Other blinds and shades (roman, venetian, zebra, day/night ...): new products listed in the Shading tab when the sheet has no Section */
+const BLIND_RE = /(^|_)(blind|blinds|shade|shades|roman|venetian|zebra|curtain|curtains)(_|$)|بلايند|بلاند|ستار|ستائر|برداي|برادي|رومان|زيبرا/;
+
 const KNOWN_KEYS = new Set([
   'mini_switch', 'touch_switch', 'shutter_switch', 'mini_shutter_switch', 'smart_shutter_switch', 'touch_shutter_switch',
   'curtain_switch', 'curtain_motor', 'curtain_rail', 'roller_blind_motor', 'smart_plug', 'ir_remote', 'gas_sensor',
@@ -259,6 +263,11 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
     if (rec.category === 'camera') protocol = 'wired';
     rec.device_name = pretty(rawName);
     rec.brand = brandFromName(name);
+  } else if (ROLLER_BLIND_RE.test(name) && !/switch/.test(name)) {
+    // "Roller Blind", "Roller Blind Motor", "Motorized Roller Blind 45mm", "Roller Shade", Arabic "رولر بلايند": the built-in
+    // Roller Blind product of the Shading tab, priced by protocol (zigbee when the sheet does not say)
+    rec.category = 'roller_blind_motor';
+    protocol = protocol ?? 'zigbee';
   } else if (name === 'curtain_rail_per_meter') {
     rec.category = 'curtain_rail';
     if (protocol && !PROTOCOLS.includes(protocol)) { variant = variant ?? protocol; protocol = undefined; } // straight / wavy
@@ -285,6 +294,8 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
   }
 
   if (rec.category === 'custom_device') rec.section = normalizeSection(r.section); // only new / custom products are placed in a section
+  // a blind / shade with no Section is a shading product (a Section written in the sheet always wins)
+  if (rec.category === 'custom_device' && rec.isNew && !rec.section && BLIND_RE.test(name) && !/switch/.test(name)) rec.section = 'shading';
 
   // cameras: megapixels and indoor / outdoor can be written in the name or the Type column ("4mp outdoor")
   if (rec.category === 'camera' || rec.category === 'wifi_camera') {
