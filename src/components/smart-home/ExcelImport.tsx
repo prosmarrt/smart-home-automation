@@ -55,6 +55,17 @@ const SECTION_NAME: Record<string, string> = {
 const sameMoney = (a: number, b: number) => Math.abs(Number(a) - Number(b)) < 0.005;
 const fmtMoney = (n: number) => Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
+/** Supabase errors are plain objects, not Error instances: read their message (and details / hint / code) instead of 'Unknown error' */
+const errText = (e: unknown): string => {
+  if (e instanceof Error) return e.message;
+  const o = e as { message?: string; details?: string; hint?: string; code?: string } | null;
+  if (o && typeof o === 'object') {
+    const t = [o.message, o.details, o.hint, o.code ? `(code ${o.code})` : ''].filter(Boolean).join(' - ');
+    if (t) return t;
+  }
+  return typeof e === 'string' && e ? e : 'Unknown error';
+};
+
 export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
   const [importing, setImporting] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -290,11 +301,11 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
     if (doCleanup) {
       for (const f of cleanup.fix) {
         try { await devicePricesApi.patch(f.id, f.patch); results.fixed++; }
-        catch (error) { results.errors.push(`Could not fix "${f.label}": ${error instanceof Error ? error.message : 'Unknown error'}`); results.failed++; }
+        catch (error) { results.errors.push(`Could not fix "${f.label}": ${errText(error)}`); results.failed++; }
       }
       for (const d of cleanup.remove) {
         try { await devicePricesApi.delete(d.id); results.removed++; }
-        catch (error) { results.errors.push(`Could not remove duplicate "${d.label}": ${error instanceof Error ? error.message : 'Unknown error'}`); results.failed++; }
+        catch (error) { results.errors.push(`Could not remove duplicate "${d.label}": ${errText(error)}`); results.failed++; }
       }
     }
 
@@ -309,7 +320,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
         else results.updated++;
         if (item.kind === 'increase' || item.kind === 'decrease') priceChanged = true;
       } catch (error) {
-        results.errors.push(`Row ${item.rowNum}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        results.errors.push(`Row ${item.rowNum}: ${errText(error)}`);
         results.failed++;
       }
     }
@@ -320,7 +331,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
         const q = quotations.find((x) => x.id === quotationId);
         results.warnings.push(`The new prices were applied to quotation ${q?.project_code ?? ''}.`);
       } catch (error) {
-        results.errors.push(`Could not apply the prices to the quotation: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        results.errors.push(`Could not apply the prices to the quotation: ${errText(error)}`);
         results.failed++;
       }
     }
