@@ -19,6 +19,9 @@ interface NetworkingSectionProps {
   refreshKey?: number;
 }
 
+const OTHER_BRAND = '__other__';
+const BASE_BRANDS = ['TP-Link', 'Cisco', 'D-Link', 'Tenda', 'Mercusys', 'Ubiquiti', 'MikroTik', 'Ruijie', 'Hikvision'];
+
 export default function NetworkingSection({ rooms, devices, onDevicesChange, defaultProtocol = 'lan', isEditMode = false, refreshKey = 0 }: NetworkingSectionProps) {
   const [deviceType, setDeviceType] = useState<'access_point' | 'mesh_wifi' | 'network_switch' | 'cat6_cable' | 'bracket' | 'networking'>('access_point');
   const protocol: Protocol = 'lan'; // Network devices are wired by default
@@ -26,14 +29,13 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
   const [quantity, setQuantity] = useState(1);
   const [unitPrice, setUnitPrice] = useState(0);
   const [meshModel, setMeshModel] = useState('');
-  const [meshBrand, setMeshBrand] = useState('');
+  const [brandSel, setBrandSel] = useState(''); // '' = none, OTHER_BRAND = typed below, else a brand name
+  const [brandOther, setBrandOther] = useState('');
   const [meshPick, setMeshPick] = useState(''); // '' = nothing yet, 'custom' = my own brand and price, else a price-list row id
   const [priceRows, setPriceRows] = useState<DevicePrice[]>([]);
-  const [accessPointBrand, setAccessPointBrand] = useState('');
   const [accessPointModel, setAccessPointModel] = useState('');
   const [switchPick, setSwitchPick] = useState(''); // '' = nothing yet, 'custom' = my own ports and price, else a price-list row id
   const [switchPorts, setSwitchPorts] = useState('8');
-  const [switchBrand, setSwitchBrand] = useState('');
   const { toast } = useToast();
 
   const { fmtFor } = useOptionPrices([
@@ -79,6 +81,17 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
   };
   const pickedMesh = meshOptions.find((r) => r.id === meshPick);
 
+  // brands: the fixed network brands plus every brand found on a network row of the price list
+  const brandOptions = (() => {
+    const seen = new Map<string, string>();
+    BASE_BRANDS.forEach((b) => seen.set(b.toLowerCase(), b));
+    priceRows
+      .filter((r) => ['network_switch', 'access_point', 'mesh_wifi', 'networking'].includes(r.category))
+      .forEach((r) => { const b = String(r.brand ?? '').trim(); if (b && !seen.has(b.toLowerCase())) seen.set(b.toLowerCase(), b); });
+    return Array.from(seen.values());
+  })();
+  const chosenBrand = brandSel === OTHER_BRAND ? brandOther.trim() : brandSel;
+
   // every network switch in the price list is offered, with its port count, brand and price
   const switchOptions = priceRows
     .filter((r) => r.category === 'network_switch' && Number(r.unit_price) > 0)
@@ -93,7 +106,6 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
     const r = switchOptions.find((x) => x.id === id);
     if (!r) return;
     setUnitPrice(Number(r.unit_price));
-    setSwitchBrand(String(r.brand ?? '').trim());
     if (r.switch_ports) setSwitchPorts(String(r.switch_ports));
   };
 
@@ -103,7 +115,6 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
     const r = meshOptions.find((x) => x.id === id);
     if (!r) return;
     setUnitPrice(Number(r.unit_price));
-    setMeshBrand(String(r.brand ?? '').trim());
     setMeshModel(String(r.device_name ?? r.model ?? '').trim());
   };
 
@@ -162,13 +173,8 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
       
       // Prepare brand and model based on device type
       const meshName = pickedMesh ? (pickedMesh.device_name || pickedMesh.model || meshLabel(pickedMesh)) : meshModel.trim();
-      const brand = deviceType === 'access_point'
-        ? accessPointBrand
-        : deviceType === 'mesh_wifi'
-          ? ((pickedMesh ? String(pickedMesh.brand ?? '').trim() : meshBrand.trim()) || undefined)
-          : deviceType === 'network_switch'
-            ? ((pickedSwitch ? String(pickedSwitch.brand ?? '').trim() : switchBrand.trim()) || undefined)
-            : undefined;
+      const pickedRow = deviceType === 'mesh_wifi' ? pickedMesh : deviceType === 'network_switch' ? pickedSwitch : undefined;
+      const brand = (pickedRow ? String(pickedRow.brand ?? '').trim() : chosenBrand) || undefined;
       const model = deviceType === 'access_point' ? accessPointModel : undefined;
       
       if (isEditMode) {
@@ -214,12 +220,11 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
       setUnitPrice(50);
       setRoomId('unassigned');
       setMeshModel('');
-      setMeshBrand('');
+      setBrandSel('');
+      setBrandOther('');
       setMeshPick('');
       setSwitchPick('');
-      setSwitchBrand('');
       if (deviceType === 'mesh_wifi') setUnitPrice(0);
-      setAccessPointBrand('');
       setAccessPointModel('');
       
       toast({
@@ -371,14 +376,14 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
 
   const getDeviceLabel = (device: Device) => {
     if (device.category === 'access_point') {
-      const brandModel = device.brand && device.model ? ` - ${device.brand} ${device.model}` : '';
+      const brandModel = device.brand || device.model ? ` - ${[device.brand, device.model].filter(Boolean).join(' ')}` : '';
       return `Access Point${brandModel}`;
     }
-    if (device.category === 'mesh_wifi') return `Mesh Wi-Fi (${device.mesh_model})`;
+    if (device.category === 'mesh_wifi') return `Mesh Wi-Fi (${device.mesh_model})${device.brand ? ` - ${device.brand}` : ''}`;
     if (device.category === 'network_switch') return `Network Switch${device.port_count ? ` (${device.port_count} ports)` : ''}${device.brand ? ` - ${device.brand}` : ''}`;
-    if (device.category === 'cat6_cable') return 'CAT 6 Cable (per meter)';
-    if (device.category === 'bracket') return 'Bracket';
-    return 'Network Device';
+    if (device.category === 'cat6_cable') return `CAT 6 Cable (per meter)${device.brand ? ` - ${device.brand}` : ''}`;
+    if (device.category === 'bracket') return `Bracket${device.brand ? ` - ${device.brand}` : ''}`;
+    return `Network Device${device.brand ? ` - ${device.brand}` : ''}`;
   };
 
   return (
@@ -443,21 +448,28 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {(deviceType === 'mesh_wifi' || deviceType === 'network_switch' ? (deviceType === 'mesh_wifi' ? meshPick : switchPick) === 'custom' : true) && (
+              <div className="space-y-2">
+                <Label>Brand</Label>
+                <Select value={brandSel} onValueChange={setBrandSel}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select brand" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {brandOptions.map((b) => (
+                      <SelectItem key={b} value={b}>{b}</SelectItem>
+                    ))}
+                    <SelectItem value={OTHER_BRAND}>Other</SelectItem>
+                  </SelectContent>
+                </Select>
+                {brandSel === OTHER_BRAND && (
+                  <Input placeholder="Brand name" value={brandOther} onChange={(e) => setBrandOther(e.target.value)} />
+                )}
+              </div>
+            )}
+
             {deviceType === 'access_point' && (
               <>
-                <div className="space-y-2">
-                  <Label>Brand</Label>
-                  <Select value={accessPointBrand} onValueChange={setAccessPointBrand}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select brand" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="tenda">Tenda</SelectItem>
-                      <SelectItem value="tp-link">TP-Link</SelectItem>
-                      <SelectItem value="mercusys">Mercusys</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
                 <div className="space-y-2">
                   <Label>Model</Label>
                   <Input
@@ -516,19 +528,11 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-2">
-                  <Label>Brand</Label>
-                  <Input placeholder="e.g., Tenda" value={switchBrand} onChange={(e) => setSwitchBrand(e.target.value)} />
-                </div>
               </>
             )}
 
             {deviceType === 'mesh_wifi' && meshPick === 'custom' && (
               <>
-                <div className="space-y-2">
-                  <Label>Brand</Label>
-                  <Input placeholder="e.g., TP-Link" value={meshBrand} onChange={(e) => setMeshBrand(e.target.value)} />
-                </div>
                 <div className="space-y-2">
                   <Label>Mesh Model</Label>
                   <Input placeholder="e.g., Deco X20 2-Pack" value={meshModel} onChange={(e) => setMeshModel(e.target.value)} />
