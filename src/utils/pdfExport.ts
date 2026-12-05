@@ -79,6 +79,7 @@
 import { typeSuffix } from '@/utils/deviceTypeText';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { loadInstallWeightData, makeWeightOf } from '@/utils/installationShare';
 import type { Device, Room, ClientInfo, DiscountType, Payment } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
 import smartSystemsLogoImage from '/smart-systems-logo-transparent.png';
@@ -150,12 +151,14 @@ interface DeviceTypeSummary {
   label: string;
   count: number;
   total: number;
+  units?: number;
 }
 
 interface CategoryGroup {
   name: string;
   devices: DeviceTypeSummary[];
   subtotal: number;
+  installUnits?: number;
 }
 
 const DEFAULT_LABELS: Record<string, string> = {
@@ -264,7 +267,7 @@ function getDeviceLabel(device: Device, rooms: Room[], categoryLabels: Record<st
   return parts.length > 0 ? parts.join(' - ') : label;
 }
 
-function getDeviceTypeSummary(devices: Device[], rooms: Room[], categoryLabels: Record<string, string> = {}): DeviceTypeSummary[] {
+function getDeviceTypeSummary(devices: Device[], rooms: Room[], categoryLabels: Record<string, string> = {}, weightOf: (d: Device) => number = () => 0): DeviceTypeSummary[] {
   const summaryMap = new Map<string, DeviceTypeSummary>();
 
   devices.forEach(device => {
@@ -282,11 +285,13 @@ function getDeviceTypeSummary(devices: Device[], rooms: Room[], categoryLabels: 
       const existing = summaryMap.get(key)!;
       existing.count += effectiveQuantity;
       existing.total += deviceTotal;
+      existing.units = (existing.units ?? 0) + weightOf(device);
     } else {
       summaryMap.set(key, {
         label,
         count: effectiveQuantity,
-        total: deviceTotal
+        total: deviceTotal,
+        units: weightOf(device)
       });
     }
   });
@@ -294,8 +299,8 @@ function getDeviceTypeSummary(devices: Device[], rooms: Room[], categoryLabels: 
   return Array.from(summaryMap.values()).sort((a, b) => a.label.localeCompare(b.label));
 }
 
-function getCategorizedSummary(devices: Device[], rooms: Room[], categoryLabels: Record<string, string> = {}): CategoryGroup[] {
-  const deviceSummary = getDeviceTypeSummary(devices, rooms, categoryLabels);
+function getCategorizedSummary(devices: Device[], rooms: Room[], categoryLabels: Record<string, string> = {}, weightOf: (d: Device) => number = () => 0): CategoryGroup[] {
+  const deviceSummary = getDeviceTypeSummary(devices, rooms, categoryLabels, weightOf);
   
   const getLabel = (category: string) => {
     return categoryLabels[category] || DEFAULT_LABELS[category] || category;
@@ -394,6 +399,10 @@ function getCategorizedSummary(devices: Device[], rooms: Room[], categoryLabels:
     });
   }
 
+  groups.forEach(g => {
+    g.installUnits = g.devices.reduce((sum, d) => sum + (d.units ?? 0), 0);
+  });
+
   return groups;
 }
 
@@ -431,6 +440,11 @@ export async function exportToPDF({
   let yPosition = 20;
 
   const devicesSubtotal = devices.reduce((sum, d) => sum + (d.quantity * d.unit_price), 0);
+  // The installation / service fee is split by installation units (ICU), not by price.
+  // Items without installation (hard disk, memory card, anything not in the ICU list) carry none.
+  const weightOf = makeWeightOf(devices, await loadInstallWeightData());
+  const installUnitsOf = (list: Device[]) => list.reduce((sum, d) => sum + weightOf(d), 0);
+  const installUnitsTotal = installUnitsOf(devices);
   const vatAmount = devicesSubtotal * (vatPercentage / 100);
   const devicesTotalWithVAT = devicesSubtotal + vatAmount;
   const serviceFees = commissioningFee + visitFee + installationFee;
@@ -614,7 +628,7 @@ export async function exportToPDF({
     });
 
     const roomDevicesTotal = roomDevicesSubtotal + roomDevicesVAT;
-    const roomRatio = devicesSubtotal > 0 ? roomDevicesSubtotal / devicesSubtotal : 0;
+    const roomRatio = installUnitsTotal > 0 ? installUnitsOf(roomDevices) / installUnitsTotal : 0;
     const roomServiceFee = serviceFees * roomRatio;
 
     tableData.push([
@@ -624,7 +638,7 @@ export async function exportToPDF({
 
     if (roomServiceFee > 0) {
       tableData.push([
-        { content: 'Service Fee (Pro-rata)', colSpan: 6, styles: { halign: 'right', textColor: [100, 100, 100], fontSize: 8, fillColor: [245, 245, 245], fontStyle: 'italic' } },
+        { content: 'Service Fee (by installation units)', colSpan: 6, styles: { halign: 'right', textColor: [100, 100, 100], fontSize: 8, fillColor: [245, 245, 245], fontStyle: 'italic' } },
         { content: `EGP ${formatCurrency(roomServiceFee)}`, styles: { textColor: [100, 100, 100], fontSize: 8, fillColor: [245, 245, 245], fontStyle: 'bold' } }
       ]);
     }
@@ -695,7 +709,7 @@ export async function exportToPDF({
   doc.text('DEVICE TYPE SUMMARY (REFERENCE)', 15, yPosition);
   yPosition += 10;
 
-  const categorizedSummary = getCategorizedSummary(devices, rooms, categoryLabels);
+  const categorizedSummary = getCategorizedSummary(devices, rooms, categoryLabels, weightOf);
 
   categorizedSummary.forEach((group, index) => {
     if (yPosition > pageHeight - 80) {
@@ -760,10 +774,7 @@ export async function exportToPDF({
   yPosition += 18;
 
   // Calculate pro-rated installation costs per category
-  const devicesSubtotalForProRata = devices.reduce((sum, device) => {
-    const qty = device.category === 'cat6_cable' && device.cable_length ? device.cable_length : device.quantity;
-    return sum + (device.unit_price * qty);
-  }, 0);
+  const devicesSubtotalForProRata = installUnitsTotal;
 
   const categorySummaryData: any[] = [
     [
@@ -776,7 +787,7 @@ export async function exportToPDF({
 
   categorizedSummary.forEach(category => {
     const categoryInstallationCost = devicesSubtotalForProRata > 0 
-      ? (category.subtotal / devicesSubtotalForProRata) * installationFee 
+      ? ((category.installUnits ?? 0) / devicesSubtotalForProRata) * installationFee 
       : 0;
     const categoryTotal = category.subtotal + categoryInstallationCost;
 

@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { loadInstallWeightData, makeWeightOf } from '@/utils/installationShare';
+import type { InstallWeightData } from '@/utils/installationShare';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Separator } from '@/components/ui/separator';
@@ -33,6 +36,15 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
   const icuCalc = useICUCalculator(devices);
   const installationFee = icuCalc.finalTotal;
   const loading = icuCalc.isLoading;
+
+  // the installation fee is split by installation units (ICU), not by price
+  const [weightData, setWeightData] = useState<InstallWeightData>({ items: [], rate: 0 });
+  useEffect(() => {
+    let live = true;
+    loadInstallWeightData().then((d) => { if (live) setWeightData(d); });
+    return () => { live = false; };
+  }, []);
+  const weightOf = makeWeightOf(devices, weightData);
 
   const getDeviceLabel = (device: Device): string => {
     if (device.device_name) return device.device_name;
@@ -114,22 +126,10 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
       : device.quantity;
   };
 
-  const calculateTotalDevicesValue = (): number => {
-    return devices.reduce((sum, device) => {
-      const qty = getEffectiveQuantity(device);
-      return sum + (device.unit_price * qty);
-    }, 0);
-  };
-
   const calculateProRatedInstallation = (device: Device): number => {
-    const totalValue = calculateTotalDevicesValue();
-    if (totalValue === 0) return 0;
-    
-    const qty = getEffectiveQuantity(device);
-    const deviceValue = device.unit_price * qty;
-    const ratio = deviceValue / totalValue;
-    
-    return installationFee * ratio;
+    const totalUnits = devices.reduce((sum, d) => sum + weightOf(d), 0);
+    if (totalUnits === 0) return 0;
+    return installationFee * (weightOf(device) / totalUnits);
   };
 
   const getCategoryBreakdown = (): CategoryBreakdown[] => {
@@ -376,13 +376,13 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground space-y-2">
           <p>
-            Installation costs are distributed proportionally across all devices based on their total value.
+            Installation costs are distributed by installation units (ICU) of each device, not by price. Devices without installation (hard disks, memory cards, anything not in the ICU list) carry none.
           </p>
           <p>
-            <strong>Formula:</strong> Device Installation Cost = (Device Total Value / All Devices Total Value) × Total Installation Fee
+            <strong>Formula:</strong> Device Installation Cost = (Device ICU units / All ICU units) × Total Installation Fee
           </p>
           <p>
-            This ensures that higher-value devices bear a proportionally larger share of the installation costs.
+            Devices that need more installation work carry a larger share, whatever their price.
           </p>
         </CardContent>
       </Card>

@@ -24,8 +24,9 @@ export default function HubsSection({
   devices,
   rooms,
   onDevicesChange,
+  isEditMode = false,
   refreshKey = 0
-}: HubsSectionProps, isEditMode = false) {
+}: HubsSectionProps) {
   const [hubType, setHubType] = useState<'zigbee' | 'matter'>('zigbee');
   const [hubVariant, setHubVariant] = useState(''); // wired / wireless ... from the price list
   const [hubRows, setHubRows] = useState<DevicePrice[]>([]);
@@ -113,11 +114,11 @@ export default function HubsSection({
   const handleAdd = async () => {
     try {
       const category: DeviceCategory = hubType === 'zigbee' ? 'zigbee_hub' : 'matter_hub';
-      const newDevice = await devicesApi.create({
+      const fields = {
         category,
         room_id: roomId === 'unassigned' ? null : roomId,
         intercom_type: (hubVariant || undefined) as IntercomType | undefined,
-        protocol: hubType === 'zigbee' ? 'zigbee' : 'matter',
+        protocol: (hubType === 'zigbee' ? 'zigbee' : 'matter') as Protocol,
         quantity,
         unit_price: unitPrice > 0 ? unitPrice : (chosenOption?.price ?? 0),
         vat_rate: 0,
@@ -125,17 +126,31 @@ export default function HubsSection({
         brand: chosenOption ? (String(chosenOption.row.brand ?? '').trim() || undefined) : undefined,
         model: chosenOption ? (String(chosenOption.row.model ?? '').trim() || undefined) : undefined,
         device_name: chosenOption ? (String(chosenOption.row.device_name ?? '').trim() || undefined) : undefined
-      });
-      onDevicesChange([...devices, newDevice]);
+      };
+      if (isEditMode) {
+        // editing a quotation: rooms and devices live in the page until it is saved, so nothing goes to the database here
+        const newDevice: Device = {
+          id: `temp-${Date.now()}-${Math.random()}`,
+          user_id: 'temp',
+          ...fields,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        };
+        onDevicesChange([...devices, newDevice]);
+      } else {
+        const newDevice = await devicesApi.create(fields);
+        onDevicesChange([...devices, newDevice]);
+      }
       setQuantity(1);
       toast({
         title: 'Success',
         description: `${chosenOption?.label ?? (hubType === 'zigbee' ? 'Zigbee Hub' : 'Matter Hub')} added successfully`
       });
     } catch (error) {
+      console.error('Failed to add hub', error);
       toast({
         title: 'Error',
-        description: 'Failed to add hub',
+        description: `Failed to add hub${error instanceof Error && error.message ? `: ${error.message}` : ''}`,
         variant: 'destructive'
       });
     }
@@ -143,8 +158,12 @@ export default function HubsSection({
 
   const handleUpdate = async (id: string, updates: Partial<Device>) => {
     try {
-      const updated = await devicesApi.update(id, updates);
-      onDevicesChange(devices.map(d => d.id === id ? updated : d));
+      if (isEditMode) {
+        onDevicesChange(devices.map(d => d.id === id ? { ...d, ...updates } : d));
+      } else {
+        const updated = await devicesApi.update(id, updates);
+        onDevicesChange(devices.map(d => d.id === id ? updated : d));
+      }
       toast({
         title: 'Success',
         description: 'Hub updated successfully'
