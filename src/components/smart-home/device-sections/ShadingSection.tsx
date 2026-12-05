@@ -80,6 +80,11 @@ export default function ShadingSection({ rooms, devices, onDevicesChange, defaul
       needsGang ? gang : undefined,
       undefined
     );
+    // roller blind: when the picked protocol has no price, use any roller blind row that has one, so a single price is never invisible
+    if (!price && deviceType === 'roller_blind_motor') {
+      setUnitPrice(await devicePricesApi.getPrice(category, undefined, undefined, undefined));
+      return;
+    }
     setUnitPrice(price);
   };
 
