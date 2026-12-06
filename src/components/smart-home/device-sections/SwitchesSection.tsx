@@ -22,6 +22,20 @@ import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 import { useOptionPrices } from '@/hooks/useOptionPrices';
 
 
+// The Brand dropdown lists every brand the app knows for light switches (his own rows add to it, and "Other" is last).
+const KNOWN_SWITCH_BRANDS = withExtraBrands([
+  'Aqara',
+  'Sonoff',
+  'Tuya',
+  'Shelly',
+  'Xiaomi',
+  'TP-Link',
+  'Philips Hue',
+  'Legrand',
+  'Schneider Electric',
+  'Other',
+]);
+
 interface SwitchesSectionProps {
   rooms: Room[];
   devices: Device[];
@@ -56,17 +70,20 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
   const { types: builtinTypes, rows: priceRows } = useDeviceTypes(category, protocol, gang, refreshKey);
   const chosenBrand = brand === 'none' ? '' : brand;
   const switchRows = priceRows.filter((r) => r.category === 'mini_switch' || r.category === 'touch_switch');
-  // the Type list follows the brand: with a brand picked, only the types his price list has for that brand are offered
-  const typesForBrand = (types: string[], rows: DevicePrice[]) => {
+  // the rows of the product being added: a built-in switch line, or a switch family that came from the sheet
+  const productRows: DevicePrice[] = familyKey ? sheet.rowsOf(familyKey) : switchRows.filter((r) => r.category === category);
+  // the Type list follows the brand: with a brand picked, only the types his own price list has for that brand are offered
+  const brandRows = chosenBrand ? productRows.filter((r) => rowIsBrand(r, chosenBrand) && Number(r.unit_price) > 0) : [];
+  const brandHasNoRows = !!chosenBrand && brandRows.length === 0;
+  const typesForBrand = (types: string[]) => {
     if (!chosenBrand) return types;
-    const mine = rows.filter((r) => rowIsBrand(r, chosenBrand) && r.intercom_type && Number(r.unit_price) > 0);
-    if (mine.length === 0) return types; // this brand has no row for this product: it is only a label, the types stay
-    const offered = new Set(mine.map((r) => String(r.intercom_type)));
+    if (brandHasNoRows) return []; // he has no row of this brand: the Type list is empty and the screen says why
+    const offered = new Set(brandRows.map((r) => String(r.intercom_type)).filter(Boolean));
     return types.filter((t) => offered.has(t));
   };
-  const availableTypes = familyKey
-    ? typesForBrand(sheet.typesOf(familyKey, protocol, gang), sheet.rowsOf(familyKey))
-    : typesForBrand(builtinTypes, switchRows.filter((r) => r.category === category));
+  const availableTypes = typesForBrand(familyKey ? sheet.typesOf(familyKey, protocol, gang) : builtinTypes);
+  // the price of the picked type comes from his row for this brand, when he has one
+  const priceScope: DevicePrice[] = chosenBrand && brandRows.length > 0 ? brandRows : priceRows;
   const { fmtFor } = useOptionPrices(
     GANGS.map(g => ({ category, protocol, gang: g })),
     [switchType, protocol, refreshKey]
@@ -82,21 +99,10 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
     return p > 0 ? `EGP ${p.toLocaleString('en-US', { maximumFractionDigits: 0 })}` : null;
   };
 
-  // Brands: the brands of his own switch rows in the price list first (the Brand column, or a brand named in the
-  // product), then the brands he keeps in Pricing Management > Brands. One entry per brand however the sheet spells it.
-  const managedSwitchBrands = useBrands('switches', withExtraBrands([
-    'Aqara',
-    'Sonoff',
-    'Tuya',
-    'Shelly',
-    'Xiaomi',
-    'TP-Link',
-    'Philips Hue',
-    'Legrand',
-    'Schneider Electric',
-    'Other'
-  ]));
-  const switchBrands = brandOptionsFor([...switchRows, ...sheet.rows], managedSwitchBrands);
+  // The Brand dropdown is the full list: every brand the app knows, the brands in Pricing Management > Brands, and any
+  // brand his own price rows carry (one spelling each, "Other" last). Picking one narrows the Type list to his rows.
+  const managedSwitchBrands = useBrands('switches', KNOWN_SWITCH_BRANDS);
+  const switchBrands = brandOptionsFor([...switchRows, ...sheet.rows], managedSwitchBrands, KNOWN_SWITCH_BRANDS);
 
   // built-in switches + the switch families that come from the price sheet (matched by their name)
   const familyNames = new Set(sheet.products.map((p) => p.key));
@@ -127,7 +133,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
     const category: DeviceCategory = switchType === 'mini' ? 'mini_switch' : 'touch_switch';
 
     if (deviceType) {
-      setUnitPrice(findPrice(priceRows, { category, protocol, gang, intercom_type: deviceType }));
+      setUnitPrice(findPrice(priceScope, { category, protocol, gang, intercom_type: deviceType }));
       return;
     }
     const price = await devicePricesApi.getPrice(category, protocol, gang, undefined, chosenBrand || undefined);
@@ -463,7 +469,16 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
               </Select>
             </div>
 
-            <DeviceTypeSelect types={availableTypes} value={deviceType} onChange={setDeviceType} />
+            {brandHasNoRows ? (
+              <div className="space-y-2">
+                <Label>Type</Label>
+                <p className="text-sm text-muted-foreground">
+                  No {chosenBrand} {familyKey ? familyName : plainLabel(getLabel(category))} in your price list. Add it to the sheet and re-import, or pick another brand.
+                </p>
+              </div>
+            ) : (
+              <DeviceTypeSelect types={availableTypes} value={deviceType} onChange={setDeviceType} />
+            )}
 
             <div className="space-y-2">
               <Label>Room (Optional)</Label>

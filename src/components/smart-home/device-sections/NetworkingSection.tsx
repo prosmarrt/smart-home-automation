@@ -10,6 +10,7 @@ import { devicesApi, devicePricesApi } from '@/db/api';
 import type { Room, Device, DevicePrice, Protocol, DeviceCategory, IntercomType } from '@/types/types';
 import { useOptionPrices } from '@/hooks/useOptionPrices';
 import { brandOfRow, brandOptionsFor, brandsFromRows, rowIsBrand } from '@/utils/brands';
+import { brandKey, canonicalBrand } from '@/utils/priceSheetMap';
 
 interface NetworkingSectionProps {
   defaultProtocol?: Protocol;
@@ -129,10 +130,15 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
     : deviceType === 'network_switch' ? priceRows.filter((r) => r.category === 'network_switch' && Number(r.unit_price) > 0)
     : deviceType === 'mesh_wifi' ? priceRows.filter((r) => isMeshRow(r) && Number(r.unit_price) > 0)
     : priceRows.filter((r) => ['network_switch', 'access_point', 'mesh_wifi', 'networking'].includes(r.category));
+  // The Brand dropdown is the full list of network brands plus any brand his own rows carry: it never depends on the
+  // sheet, so every brand is there before he re-imports anything. One entry per brand, however the sheet spells it.
   const brandOptions = (() => {
-    const fromSheet = brandsFromRows(typeRows);
-    if (fromSheet.length) return fromSheet; // his own brands, one spelling each
-    return [...BASE_BRANDS].sort((a, b) => a.localeCompare(b));
+    const seen = new Map<string, string>();
+    [...BASE_BRANDS, ...brandsFromRows(typeRows)].forEach((b) => {
+      const c = canonicalBrand(b);
+      if (c && !seen.has(brandKey(c))) seen.set(brandKey(c), c);
+    });
+    return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
   })();
   const chosenBrand = brandSel === OTHER_BRAND ? brandOther.trim() : brandSel;
   // picking a price-list row preselects its brand; the user can still change it
@@ -553,6 +559,9 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
                       ))}
                     </SelectContent>
                   </Select>
+                  {chosenBrand && apOptions.filter(brandMatches).length === 0 && (
+                    <p className="text-xs text-muted-foreground">No {chosenBrand} access point in your price list.</p>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label>Model</Label>

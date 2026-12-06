@@ -23,6 +23,19 @@ interface SmartPlugsSectionProps {
   refreshKey?: number;
 }
 
+// Every brand the app knows for smart plugs (his own rows add to it, "Other" last).
+const KNOWN_PLUG_BRANDS = withExtraBrands([
+  'Aqara',
+  'Sonoff',
+  'Tuya',
+  'TP-Link Kasa',
+  'Xiaomi',
+  'Shelly',
+  'Meross',
+  'Gosund',
+  'Other',
+]);
+
 export default function SmartPlugsSection({
   devices,
   rooms,
@@ -39,25 +52,15 @@ export default function SmartPlugsSection({
   const [description, setDescription] = useState('');
   const { toast } = useToast();
 
-  // Smart plug brands: his own plug rows first, then the brands he keeps in Pricing Management > Brands
-  const managedPlugBrands = useBrands('smart-plugs', withExtraBrands([
-    'Aqara',
-    'Sonoff',
-    'Tuya',
-    'TP-Link Kasa',
-    'Xiaomi',
-    'Shelly',
-    'Meross',
-    'Gosund',
-    'Other'
-  ]));
+  // The full brand list the app knows, the brands in Pricing Management > Brands, and his own plug rows' brands
+  const managedPlugBrands = useBrands('smart-plugs', KNOWN_PLUG_BRANDS);
   const [priceRows, setPriceRows] = useState<DevicePrice[]>([]);
   useEffect(() => {
     let live = true;
     devicePricesApi.getAll().then((all) => { if (live) setPriceRows(all); }).catch(() => { if (live) setPriceRows([]); });
     return () => { live = false; };
   }, [refreshKey]);
-  const plugBrands = brandOptionsFor(priceRows.filter((r) => r.category === 'smart_plug'), managedPlugBrands);
+  const plugBrands = brandOptionsFor(priceRows.filter((r) => r.category === 'smart_plug'), managedPlugBrands, KNOWN_PLUG_BRANDS);
 
   const smartPlugs = devices.filter(d => d.category === 'smart_plug');
 

@@ -24,6 +24,18 @@ interface ShadingSectionProps {
   refreshKey?: number;
 }
 
+// Every brand the app knows for shading (his own rows add to it, "Other" last).
+const KNOWN_SHADING_BRANDS = withExtraBrands([
+  'Aqara',
+  'Tuya',
+  'Sonoff',
+  'Xiaomi',
+  'Zemismart',
+  'Dooya',
+  'Shelly',
+  'Other',
+]);
+
 export default function ShadingSection({ rooms, devices, onDevicesChange, defaultProtocol = 'zigbee', isEditMode = false, refreshKey = 0 }: ShadingSectionProps) {
   const [deviceType, setDeviceType] = useState<'shutter_switch' | 'smart_shutter_switch' | 'curtain_motor' | 'curtain_rail' | 'roller_blind_motor'>('curtain_motor');
   const [gang, setGang] = useState<SwitchGang>('1');
@@ -39,18 +51,8 @@ export default function ShadingSection({ rooms, devices, onDevicesChange, defaul
   const [editingName, setEditingName] = useState('');
   const { toast } = useToast();
 
-  // Shading brands: his own shading rows first (the Brand column, or a brand named in the product), then the brands
-  // he keeps in Pricing Management > Brands.
-  const managedShadingBrands = useBrands('shading', withExtraBrands([
-    'Aqara',
-    'Tuya',
-    'Sonoff',
-    'Xiaomi',
-    'Zemismart',
-    'Dooya',
-    'Shelly',
-    'Other'
-  ]));
+  // The full brand list the app knows, the brands in Pricing Management > Brands, and his own shading rows' brands
+  const managedShadingBrands = useBrands('shading', KNOWN_SHADING_BRANDS);
   const [priceRows, setPriceRows] = useState<DevicePrice[]>([]);
   useEffect(() => {
     let live = true;
@@ -58,7 +60,7 @@ export default function ShadingSection({ rooms, devices, onDevicesChange, defaul
     return () => { live = false; };
   }, [refreshKey]);
   const SHADING_CATEGORIES = ['shutter_switch', 'mini_shutter_switch', 'smart_shutter_switch', 'touch_shutter_switch', 'curtain_switch', 'curtain_motor', 'curtain_rail', 'roller_blind_motor'];
-  const shadingBrands = brandOptionsFor(priceRows.filter((r) => SHADING_CATEGORIES.includes(String(r.category))), managedShadingBrands);
+  const shadingBrands = brandOptionsFor(priceRows.filter((r) => SHADING_CATEGORIES.includes(String(r.category))), managedShadingBrands, KNOWN_SHADING_BRANDS);
 
   const shadingDevices = devices.filter(d => 
     d.category === 'shutter_switch' ||

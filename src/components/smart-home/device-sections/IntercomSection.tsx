@@ -41,7 +41,7 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
   // whatever its protocol: the protocol is chosen to match the type below, so a type is never hidden by it
   const { types: priceTypes, rows: priceRows } = useDeviceTypes('intercom');
   // brands: the brands of his own intercom rows first, then the brands he keeps in Pricing Management > Brands
-  const intercomBrands = brandOptionsFor(priceRows.filter((r) => r.category === 'intercom'), managedIntercomBrands);
+  const intercomBrands = brandOptionsFor(priceRows.filter((r) => r.category === 'intercom'), managedIntercomBrands, DEFAULT_INTERCOM_BRANDS);
   const typeOptions = (() => {
     const all = Array.from(new Set(['doorbell', 'indoor_station', ...priceTypes]));
     if (!brand) return all;
@@ -293,6 +293,9 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
                   ))}
                 </SelectContent>
               </Select>
+              {brand && typeOptions.length === 0 && (
+                <p className="text-xs text-muted-foreground">No {brand} intercom in your price list.</p>
+              )}
             </div>
 
             <div className="space-y-2">

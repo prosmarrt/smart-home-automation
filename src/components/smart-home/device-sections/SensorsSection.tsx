@@ -32,6 +32,18 @@ const SENSOR_CATEGORIES: { value: 'gas' | 'water_leak' | 'motion' | 'presence' |
   { value: 'smoke', category: 'smoke_sensor' },
 ];
 
+// Every brand the app knows for sensors (his own rows add to it, "Other" last).
+const KNOWN_SENSOR_BRANDS = withExtraBrands([
+  'Aqara',
+  'Sonoff',
+  'Tuya',
+  'Xiaomi',
+  'Shelly',
+  'Fibaro',
+  'Neo Coolcam',
+  'Other',
+]);
+
 export default function SensorsSection({ rooms, devices, onDevicesChange, defaultProtocol = 'zigbee', isEditMode = false, refreshKey = 0 }: SensorsSectionProps) {
   const [sensorType, setSensorType] = useState<'gas' | 'water_leak' | 'motion' | 'presence' | 'smoke'>('gas');
   const [protocol, setProtocol] = useState<Protocol>(defaultProtocol);
@@ -77,20 +89,12 @@ export default function SensorsSection({ rooms, devices, onDevicesChange, defaul
     setDescription(String(r.device_name ?? '').trim() || gasLabel(r));
   };
 
-  // Brands: the brands of his own sensor rows first, then the brands he keeps in Pricing Management > Brands
-  const managedSensorBrands = useBrands('sensors', withExtraBrands([
-    'Aqara',
-    'Sonoff',
-    'Tuya',
-    'Xiaomi',
-    'Shelly',
-    'Fibaro',
-    'Neo Coolcam',
-    'Other'
-  ]));
+  // The full brand list the app knows, the brands in Pricing Management > Brands, and his own sensor rows' brands
+  const managedSensorBrands = useBrands('sensors', KNOWN_SENSOR_BRANDS);
   const sensorBrands = brandOptionsFor(
     priceRows.filter((r) => SENSOR_CATEGORIES.some((s) => s.category === r.category)),
     managedSensorBrands,
+    KNOWN_SENSOR_BRANDS,
   );
 
   const sensorDevices = devices.filter(d => 
