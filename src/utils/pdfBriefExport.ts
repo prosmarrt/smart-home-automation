@@ -9,7 +9,7 @@
 
 import { typeSuffix } from '@/utils/deviceTypeText';
 import jsPDF from 'jspdf';
-import { drawQuotationNote } from '@/utils/quotationNote';
+import { drawQuotationNote, drawArabicLine, QUOTATION_NOTE_AR_VALIDITY, QUOTATION_NOTE_EN_VALIDITY } from '@/utils/quotationNote';
 import autoTable from 'jspdf-autotable';
 import type { Device, Room, ClientInfo } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
@@ -364,6 +364,21 @@ export async function exportBriefToPDF({
 
   let rowCounter = 1;
 
+  // A price must never cross a cell border: the two money columns are sized to the widest number in this quote
+  // (a six-figure price overflows a fixed 28 mm column), and the table font shrinks a little when even that is not
+  // enough. The device column takes whatever is left, and long names wrap inside it.
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  const widestMoney = Math.max(
+    0,
+    ...allRows.flatMap((r) => [`EGP ${fmt(r.unitPrice)}`, `EGP ${fmt(r.lineTotal)}`]).map((t) => doc.getTextWidth(t)),
+    ...grouped.map((g) => `EGP ${fmt(g.rows.reduce((s, r) => s + r.lineTotal, 0))}`).map((t) => doc.getTextWidth(t)),
+  );
+  const moneyColW = Math.min(44, widestMoney + 7);
+  const tableFont = widestMoney + 7 > 44 ? Math.max(6.5, 8.5 * (44 / (widestMoney + 7))) : 8.5;
+  const qtyColW = 12;
+  const deviceColW = pw - margin * 2 - 9 - qtyColW - moneyColW * 2;
+
   for (const group of grouped) {
     const subtotal = group.rows.reduce((s, r) => s + r.lineTotal, 0);
     const [hr, hg, hb] = group.color;
@@ -381,7 +396,7 @@ export async function exportBriefToPDF({
       margin: { left: margin, right: margin },
       tableWidth: pw - margin * 2,
       styles: {
-        fontSize: 8.5,
+        fontSize: tableFont,
         cellPadding: { top: 2.5, bottom: 2.5, left: 3, right: 3 },
         overflow: 'linebreak',
         lineColor: [210, 215, 220],
@@ -391,14 +406,14 @@ export async function exportBriefToPDF({
         fillColor: [60, 60, 60],
         textColor: 255,
         fontStyle: 'bold',
-        fontSize: 8,
+        fontSize: Math.min(8, tableFont),
       },
       columnStyles: {
         0: { cellWidth: 9,  halign: 'center' },
-        1: { cellWidth: 'auto' },
-        2: { cellWidth: 12, halign: 'center', fontStyle: 'bold' },
-        3: { cellWidth: 28, halign: 'right' },
-        4: { cellWidth: 28, halign: 'right', fontStyle: 'bold' },
+        1: { cellWidth: deviceColW },
+        2: { cellWidth: qtyColW, halign: 'center', fontStyle: 'bold' },
+        3: { cellWidth: moneyColW, halign: 'right' },
+        4: { cellWidth: moneyColW, halign: 'right', fontStyle: 'bold' },
       },
       alternateRowStyles: { fillColor: [248, 249, 251] },
     });
@@ -428,11 +443,25 @@ export async function exportBriefToPDF({
   if (commissioningFee > 0) footerRows.push(['Commissioning & Programming', `EGP ${fmt(commissioningFee)}`]);
   if (visitFee > 0)         footerRows.push(['Visit Fee',                    `EGP ${fmt(visitFee)}`]);
   if (installationFee > 0)  footerRows.push(['Installation & Commissioning', `EGP ${fmt(installationFee)}`]);
-  if (discountAmount > 0)   footerRows.push([`Discount ${discountType === 'percentage' ? `(${discountValue}%)` : ''}`, `− EGP ${fmt(discountAmount)}`]);
+  if (discountAmount > 0)   footerRows.push([`Discount ${discountType === 'percentage' ? `(${discountValue}%)` : ''}`, `- EGP ${fmt(discountAmount)}`]);
   if (vatPercentage > 0)    footerRows.push([`VAT (${vatPercentage}%)`,      `EGP ${fmt(vatAmount)}`]);
   footerRows.push(['TOTAL', `EGP ${fmt(grandTotal)}`]);
   if (totalPaid > 0)        footerRows.push(['Total Paid',   `EGP ${fmt(totalPaid)}`]);
   if (remainingBalance > 0) footerRows.push(['Remaining',  `EGP ${fmt(remainingBalance)}`]);
+
+  // the totals block is kept whole: it starts a new page rather than running past the bottom edge
+  const totalsHeight = footerRows.length * 8 + 14;
+  if (y + totalsHeight > ph - 20) {
+    doc.addPage();
+    y = 20;
+  }
+
+  // and its amount column is sized to the longest amount, so no total crosses the border
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  const footerNumW = Math.max(
+    ...footerRows.map(([, v]) => doc.getTextWidth(v)),
+  ) + 8;
 
   autoTable(doc, {
     startY: y,
@@ -447,7 +476,7 @@ export async function exportBriefToPDF({
     },
     columnStyles: {
       0: { fontStyle: 'normal', halign: 'left' },
-      1: { halign: 'right', fontStyle: 'normal' },
+      1: { cellWidth: Math.min(footerNumW, pw / 2 - margin - 30), halign: 'right', fontStyle: 'normal' },
     },
     didParseCell: (data) => {
       const isTotal = footerRows[data.row.index]?.[0] === 'TOTAL';
@@ -481,14 +510,17 @@ export async function exportBriefToPDF({
   // Important Notice
   doc.setFontSize(9);
   doc.setFont('helvetica', 'bold');
+  // plain ASCII only: a glyph the PDF font does not have (the warning sign) prints as "&" and measures as zero
+  // width, which is what made this line run off the page instead of wrapping
+  const noticeText = 'The company is not responsible for damage caused by missing power protector and recommends installing one.';
+  const noticeLines = doc.splitTextToSize(noticeText, pw - margin * 2 - 8);
+  const noticeH = Math.max(10, noticeLines.length * 4.6 + 5);
   doc.setFillColor(255, 243, 243);
-  doc.roundedRect(margin, ty, pw - margin * 2, 10, 2, 2, 'F');
+  doc.roundedRect(margin, ty, pw - margin * 2, noticeH, 2, 2, 'F');
   doc.setTextColor(180, 30, 30);
-  const noticeText = '⚠  The company is not responsible for damage caused by missing power protector and recommends installing one.';
-  const noticeLines = doc.splitTextToSize(noticeText, pw - margin * 2 - 6);
-  doc.text(noticeLines, margin + 3, ty + 6);
+  doc.text(noticeLines, margin + 4, ty + 6);
   doc.setTextColor(0, 0, 0);
-  ty += noticeLines.length * 5 + 10;
+  ty += noticeH + 8;
 
   const sectionTitle = (text: string) => {
     doc.setFontSize(10);
@@ -526,7 +558,8 @@ export async function exportBriefToPDF({
 
   // Offer Validity
   sectionTitle('Offer Validity');
-  bodyText('Offer is valid for 1 week from the above date.');
+  bodyText(QUOTATION_NOTE_EN_VALIDITY);
+  ty += drawArabicLine(doc, QUOTATION_NOTE_AR_VALIDITY, margin + 2, ty - 1, pw - margin * 2 - 4, 9) + 1;
   ty += 2;
 
   // Prices Do Not Include

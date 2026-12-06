@@ -672,29 +672,49 @@ export async function exportToPDF({
     { content: `EGP ${formatCurrency(grandTotal)}`, styles: { fontStyle: 'bold', fillColor: [66, 139, 202], textColor: [255, 255, 255], fontSize: 11 } }
   ]);
 
+  // A money value must never cross a cell border: the three money columns are sized to the widest amount in this
+  // quotation (a six-figure price overflows a fixed 26 mm column), and the table font shrinks a little if even that
+  // is not enough. The device column takes whatever is left and long names wrap inside it.
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  const widestGrand = doc.getTextWidth(`EGP ${formatCurrency(grandTotal)}`);
+  doc.setFontSize(9);
+  const widestMoney = Math.max(
+    widestGrand,
+    ...tableData.flatMap((row) =>
+      row
+        .filter((cell: any) => typeof cell === 'string' && cell.startsWith('EGP '))
+        .map((cell: any) => doc.getTextWidth(cell)),
+    ),
+  );
+  const needMoney = widestMoney + 6;
+  const moneyW = Math.min(34, needMoney);
+  const tableFont = needMoney > 34 ? Math.max(6.5, 9 * (34 / needMoney)) : 9;
+  const deviceW = pageWidth - 30 - (20 + 12 + moneyW * 3 + 12);
+
   autoTable(doc, {
     startY: yPosition,
     head: [['Device', 'Protocol', 'Qty', 'Unit Price', 'Subtotal', 'VAT', 'Total']],
     body: tableData,
     theme: 'grid',
     styles: {
-      fontSize: 9,
+      fontSize: tableFont,
       cellPadding: 2
     },
     headStyles: {
       fillColor: [52, 58, 64],
       textColor: [255, 255, 255],
       fontStyle: 'bold',
-      fontSize: 9
+      fontSize: Math.min(9, tableFont)
     },
     columnStyles: {
-      0: { cellWidth: 55 },  // Device - reduced slightly to make room for protocol
-      1: { cellWidth: 20, halign: 'center' },  // Protocol - new column
-      2: { cellWidth: 12, halign: 'center' },  // Qty - reduced slightly
-      3: { cellWidth: 26, halign: 'right' },   // Unit Price - reduced slightly
-      4: { cellWidth: 26, halign: 'right' },   // Subtotal - reduced slightly
-      5: { cellWidth: 12, halign: 'center' },  // VAT - reduced slightly
-      6: { cellWidth: 26, halign: 'right' }    // Total - reduced slightly
+      0: { cellWidth: deviceW },               // Device - takes the space the money columns do not need
+      1: { cellWidth: 20, halign: 'center' },  // Protocol
+      2: { cellWidth: 12, halign: 'center' },  // Qty
+      3: { cellWidth: moneyW, halign: 'right' },  // Unit Price
+      4: { cellWidth: moneyW, halign: 'right' },  // Subtotal
+      5: { cellWidth: 12, halign: 'center' },  // VAT
+      6: { cellWidth: moneyW, halign: 'right' }   // Total
     }
   });
 
