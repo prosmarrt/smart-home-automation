@@ -14,6 +14,7 @@ import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
 import type { Room, Device, Protocol, DeviceCategory, DevicePrice } from '@/types/types';
 import { useOptionPrices } from '@/hooks/useOptionPrices';
+import { typeLabel } from '@/hooks/useDeviceTypes';
 
 interface SensorsSectionProps {
   defaultProtocol?: Protocol;
@@ -31,6 +32,14 @@ const SENSOR_CATEGORIES: { value: 'gas' | 'water_leak' | 'motion' | 'presence' |
   { value: 'presence', category: 'presence_sensor' },
   { value: 'smoke', category: 'smoke_sensor' },
 ];
+
+const SENSOR_LABELS: Record<string, string> = {
+  gas: 'Gas Sensor',
+  water_leak: 'Water Leak Sensor',
+  motion: 'Motion Sensor',
+  presence: 'Presence Sensor',
+  smoke: 'Smoke Sensor',
+};
 
 // Every brand the app knows for sensors (his own rows add to it, "Other" last).
 const KNOWN_SENSOR_BRANDS = withExtraBrands([
@@ -54,7 +63,7 @@ export default function SensorsSection({ rooms, devices, onDevicesChange, defaul
   const [model, setModel] = useState('');
   const [description, setDescription] = useState('');
   const [priceRows, setPriceRows] = useState<DevicePrice[]>([]);
-  const [gasPick, setGasPick] = useState(''); // '' = none picked (generic gas_sensor price), else a price-list row id
+  const [sensorPick, setSensorPick] = useState(''); // '' = nothing picked (the family's own price), else a price-list row id
   const { toast } = useToast();
 
   const { fmtFor } = useOptionPrices(
@@ -62,31 +71,31 @@ export default function SensorsSection({ rooms, devices, onDevicesChange, defaul
     [protocol, refreshKey]
   );
 
-  // Common sensor brands
-  // every gas sensor in the price list (with screen / without screen ...) is offered with its brand and price
   useEffect(() => {
     let live = true;
     devicePricesApi.getAll().then((all) => { if (live) setPriceRows(all); }).catch(() => { if (live) setPriceRows([]); });
     return () => { live = false; };
   }, [refreshKey]);
-  const gasOptions = priceRows
-    .filter((r) => r.category === 'gas_sensor' && Number(r.unit_price) > 0)
+  // every row of the sensor family being added is offered with its own variant, brand, protocol and price:
+  // gas with screen / plug, presence wall mount / ceiling mount, motion battery ... The list comes from the rows of
+  // that category only, so it never depends on the Section column and a variant is never merged into another.
+  const sensorCategory: DeviceCategory = SENSOR_CATEGORIES.find((x) => x.value === sensorType)?.category ?? 'gas_sensor';
+  const sensorOptions = priceRows
+    .filter((r) => r.category === sensorCategory && Number(r.unit_price) > 0)
     .sort((a, b) => String(a.intercom_type ?? '').localeCompare(String(b.intercom_type ?? '')) || Number(a.unit_price) - Number(b.unit_price));
-  const gasLabel = (r: DevicePrice) => {
-    const v = String(r.intercom_type ?? '').toLowerCase();
-    const variant = String(r.device_name ?? '').trim() ||
-      (v ? `Gas Sensor ${v.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}` : 'Gas Sensor');
-    return [variant, String(r.brand ?? '').trim(), r.protocol ? String(r.protocol).toUpperCase() : ''].filter(Boolean).join(' · ');
+  const sensorRowLabel = (r: DevicePrice) => {
+    const variant = String(r.device_name ?? '').trim() || (r.intercom_type ? typeLabel(String(r.intercom_type)) : '');
+    return [variant || 'Standard', brandOfRow(r), r.protocol ? String(r.protocol).toUpperCase() : ''].filter(Boolean).join(' · ');
   };
-  const pickedGas = gasOptions.find((r) => r.id === gasPick);
-  const pickGas = (id: string) => {
-    setGasPick(id);
-    const r = gasOptions.find((x) => x.id === id);
+  const pickedSensorRow = sensorOptions.find((r) => r.id === sensorPick);
+  const pickSensorRow = (id: string) => {
+    setSensorPick(id);
+    const r = sensorOptions.find((x) => x.id === id);
     if (!r) return;
     if (r.protocol) setProtocol(r.protocol as Protocol);
     setUnitPrice(Number(r.unit_price));
     setBrand(brandOfRow(r) || 'none');
-    setDescription(String(r.device_name ?? '').trim() || gasLabel(r));
+    setDescription(sensorRowLabel(r));
   };
 
   // The full brand list the app knows, the brands in Pricing Management > Brands, and his own sensor rows' brands
@@ -111,12 +120,12 @@ export default function SensorsSection({ rooms, devices, onDevicesChange, defaul
 
   useEffect(() => {
     loadPrice();
-  }, [sensorType, protocol, brand, refreshKey, gasPick]);
+  }, [sensorType, protocol, brand, refreshKey, sensorPick]);
 
-  useEffect(() => { setGasPick(''); }, [sensorType]);
+  useEffect(() => { setSensorPick(''); }, [sensorType]);
 
   const loadPrice = async () => {
-    if (sensorType === 'gas' && gasPick) return; // the price comes from the picked price-list row
+    if (sensorPick) return; // the price comes from the picked price-list row
     let category: DeviceCategory;
     switch (sensorType) {
       case 'gas':
@@ -210,13 +219,13 @@ export default function SensorsSection({ rooms, devices, onDevicesChange, defaul
         brand: (brand && brand !== 'none') ? brand : undefined,
         model: model || undefined,
         custom_description: description || undefined,
-        intercom_type: sensorType === 'gas' && pickedGas?.intercom_type ? pickedGas.intercom_type : undefined
+        intercom_type: pickedSensorRow?.intercom_type ? pickedSensorRow.intercom_type : undefined
       });
         onDevicesChange([...devices, device]);
       }
       
       setQuantity(1);
-      setUnitPrice(sensorType === 'gas' && pickedGas ? Number(pickedGas.unit_price) : 35);
+      setUnitPrice(pickedSensorRow ? Number(pickedSensorRow.unit_price) : 35);
       setRoomId('unassigned');
       setBrand('none');
       setModel('');
@@ -475,21 +484,22 @@ export default function SensorsSection({ rooms, devices, onDevicesChange, defaul
               </Select>
             </div>
 
-            {sensorType === 'gas' && (
-              <div className="space-y-2">
-                <Label>Gas Sensor (from price list)</Label>
-                <Select value={gasPick} onValueChange={pickGas}>
-                  <SelectTrigger>
-                    <SelectValue placeholder={gasOptions.length ? 'Select a gas sensor...' : 'None in the price list'} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {gasOptions.map((r) => (
-                      <SelectItem key={r.id} value={r.id}>{gasLabel(r)} — EGP {Number(r.unit_price).toLocaleString()}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+            <div className="space-y-2">
+              <Label>{SENSOR_LABELS[sensorType]} (from price list)</Label>
+              <Select value={sensorPick} onValueChange={pickSensorRow}>
+                <SelectTrigger>
+                  <SelectValue placeholder={sensorOptions.length ? 'Select the variant...' : 'None in the price list'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {sensorOptions.map((r) => (
+                    <SelectItem key={r.id} value={r.id}>{sensorRowLabel(r)} — EGP {Number(r.unit_price).toLocaleString()}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {sensorOptions.length === 0 && (
+                <p className="text-xs text-muted-foreground">No {SENSOR_LABELS[sensorType].toLowerCase()} row in your price list.</p>
+              )}
+            </div>
 
             <div className="space-y-2">
               <Label>Model # (Optional)</Label>
