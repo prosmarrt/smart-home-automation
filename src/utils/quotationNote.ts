@@ -35,11 +35,11 @@ const NOTE_BOX_FILL_HEX = '#fff4f2';
  * shapes Arabic correctly, so the line is drawn on a canvas (6x, about 430 dpi) and placed in the PDF as an
  * image, which keeps it sharp on paper. Measured in points.
  */
-function arabicLineImage(text: string, widthPt: number, fontSizePt: number, bold = false, color = '#1f2937') {
+function arabicLineImage(text: string, widthPt: number, fontSizePt: number, bold = false, color = '#1f2937', background = '#ffffff') {
   // 4x is about 290 dpi at the size it is printed, and the line is kept as a JPEG (the box colour as its
   // background) so a quotation PDF does not grow by a couple of megabytes.
   const scale = 4;
-  const background = NOTE_BOX_FILL_HEX; // same colour as the box, so the image is invisible against it
+
   const family = "'Segoe UI', Tahoma, 'Noto Naskh Arabic', 'Traditional Arabic', Arial, sans-serif";
   const font = `${bold ? '700 ' : ''}${fontSizePt}px ${family}`;
 
@@ -92,7 +92,8 @@ export function quotationNoteLayout(doc: jsPDF, pageWidth: number) {
   const lineH = sizePt * 1.35 * PT_TO_MM;
 
   // the Arabic face sits a little smaller than Helvetica at the same size, so it is set half a point up
-  const arabic = arabicLineImage(QUOTATION_NOTE_AR, innerW / PT_TO_MM, sizePt + 0.5, true, NOTE_RED);
+  // the image carries the box colour as its background, so it is invisible against the box it sits in
+  const arabic = arabicLineImage(QUOTATION_NOTE_AR, innerW / PT_TO_MM, sizePt + 0.5, true, NOTE_RED, NOTE_BOX_FILL_HEX);
   const arabicH = arabic ? arabic.heightPt * PT_TO_MM : 0;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(sizePt);
@@ -105,7 +106,7 @@ export function quotationNoteLayout(doc: jsPDF, pageWidth: number) {
 
 /** Draws one Arabic line as an image at (x, y) and returns its height in millimetres. */
 export function drawArabicLine(doc: jsPDF, text: string, x: number, y: number, width: number, sizePt = 9): number {
-  const img = arabicLineImage(text, width / PT_TO_MM, sizePt, true, NOTE_RED);
+  const img = arabicLineImage(text, width / PT_TO_MM, sizePt, true, NOTE_RED);  // white page background
   if (!img) return 0;
   const h = img.heightPt * PT_TO_MM;
   doc.addImage(img.url, 'JPEG', x, y, width, h);
