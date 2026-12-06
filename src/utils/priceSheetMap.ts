@@ -297,11 +297,13 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
     if (variant && /^(poe|standard|unmanaged|managed)$/.test(variant)) variant = undefined;
     protocol = 'lan';
     rec.brand = brandFromName(name);
-  } else if (name === 'hard_disk_drive' || name === 'hdd') {
+  } else if (/^(hard_disk_drive|hard_disk|hdd|hard_drive)(_?\d+_?tb)?$/.test(name)) {
+    // capacity can be in the name ("HDD 4TB"), the Protocol, Type or Gang column ("4tb", "4 TB")
     rec.category = 'hdd';
-    const cap = protocol ?? variant;
-    if (!cap || !/^\d+tb$/.test(cap)) return 'Hard disk capacity (e.g. 2tb) must be in the Protocol column';
-    rec.hdd_capacity = cap; protocol = undefined; variant = undefined;
+    const capOf = (t?: string) => t?.replace(/^(\d+)_?tb$/, '$1tb');
+    const cap = [capOf(name.match(/(\d+_?tb)$/)?.[1]), capOf(protocol), capOf(variant), capOf(gang)].find((x) => x && /^\d+tb$/.test(x));
+    if (!cap) return 'Hard disk capacity (e.g. 2tb) must be in the Protocol column';
+    rec.hdd_capacity = cap; protocol = undefined; variant = undefined; if (gang && capOf(gang) === cap) gang = undefined;
   } else if (name === 'camera') {
     // generic camera rows: wifi → WiFi Camera, lan → CCTV Camera (wired)
     if (protocol === 'wifi') rec.category = 'wifi_camera';
@@ -341,6 +343,19 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
       rec.device_name = String(rawName).replace(/\s+/g, ' ').trim();
       variant = name; // the model is the identity of the row, not the Type column
     }
+  } else if (/(^|_)gas(_|$)/.test(name) && /(sensor|detector)/.test(name) && !/valve/.test(name)) {
+    // Gas sensors come with or without a screen: both are gas_sensor rows, told apart by their Type (with_screen /
+    // without_screen). The screen can be written in the name ("Gas Sensor With Screen") or in the Type column.
+    rec.category = 'gas_sensor';
+    const hay = `${name}_${variant ?? ''}`;
+    const without = /(^|_)(without|no|w_?o)_(a_)?(screen|display|lcd)(_|$)|(^|_)(screenless|headless)(_|$)/.test(hay);
+    const withScr = /(^|_)(screen|display|lcd)(_|$)/.test(hay);
+    if (without) variant = 'without_screen';
+    else if (withScr) variant = 'with_screen';
+    if (!protocol && /(^|_)wi_?fi(_|$)/.test(name)) protocol = 'wifi';
+    if (variant === 'with_screen') rec.device_name = 'Gas Sensor With Screen';
+    else if (variant === 'without_screen') rec.device_name = 'Gas Sensor Without Screen';
+    rec.brand = brandFromName(name);
   } else if (/(^|_)(camera|cctv|cam)(_|$)|^(?:bullet|dome|ptz|turret)_/.test(name)) {
     // any camera (wired or Wi-Fi); resolution / indoor / outdoor are read from the name or the Type column below
     rec.category = protocol === 'wifi' ? 'wifi_camera' : 'camera';

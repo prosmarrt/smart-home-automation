@@ -8,7 +8,7 @@ export type CameraType = 'indoor' | 'outdoor';
 
 export type CameraResolution = '2mp' | '3mp' | '4mp' | '5mp' | '6mp' | '8mp';
 
-export type HDDCapacity = '1tb' | '2tb' | '4tb';
+export type HDDCapacity = '1tb' | '2tb' | '3tb' | '4tb' | '6tb' | '8tb' | '10tb' | (string & {});
 
 export type MemoryCardCapacity = '64gb' | '128gb' | '256gb' | '512gb' | '1tb';
 

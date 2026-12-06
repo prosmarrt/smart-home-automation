@@ -43,6 +43,11 @@ const HDD_CAPACITIES: { value: HDDCapacity; label: string; price: number }[] = [
   { value: '2tb', label: '2 TB', price: 200 },
   { value: '4tb', label: '4 TB', price: 350 }
 ];
+const hddLabelOf = (v: string) => `${String(v).replace(/tb$/i, '')} TB`;
+/** HDD price from the price list: the hdd row with this capacity (newest wins). 0 when the list has none. */
+const findHddPrice = (rows: DevicePrice[], cap: string) =>
+  Number([...rows].filter((r) => r.category === 'hdd' && String(r.hdd_capacity ?? '').toLowerCase() === cap.toLowerCase() && Number(r.unit_price) > 0)
+    .sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? '')))[0]?.unit_price ?? 0);
 
 const MEMORY_CARD_CAPACITIES: { value: MemoryCardCapacity; label: string; price: number }[] = [
   { value: '64gb', label: '64 GB', price: 15 },
@@ -98,6 +103,12 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
     devicePricesApi.getAll().then((all) => { if (live) setPriceRows(all); }).catch(() => { if (live) setPriceRows([]); });
     return () => { live = false; };
   }, [refreshKey]);
+
+  // every capacity in the price list is offered (1, 2, 4, 6 TB ...), smallest first
+  const hddCapacityOptions = Array.from(new Set([
+    ...priceRows.filter((r) => r.category === 'hdd' && r.hdd_capacity && Number(r.unit_price) > 0).map((r) => String(r.hdd_capacity).toLowerCase()),
+    ...(priceRows.some((r) => r.category === 'hdd' && r.hdd_capacity) ? [] : HDD_CAPACITIES.map((h) => h.value as string)),
+  ])).sort((a, b) => Number.parseInt(a) - Number.parseInt(b));
 
   const isCameraType = deviceType === 'camera' || deviceType === 'wifi_camera';
   // an NVR is priced by its channel count, from the price list: no multiplier and no built-in number
@@ -192,8 +203,8 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
       // the price comes from the price list for this channel count; nothing is multiplied or made up
       price = findNvrPrice(priceRows, nvrChannels);
     } else if (deviceType === 'hdd') {
-      const hddOption = HDD_CAPACITIES.find(opt => opt.value === hddCapacity);
-      price = hddOption?.price || 120;
+      // the price comes from the price list for this capacity; nothing is made up
+      price = findHddPrice(priceRows, hddCapacity);
     } else if (deviceType === 'memory_card') {
       const memoryCardOption = MEMORY_CARD_CAPACITIES.find(opt => opt.value === memoryCardCapacity);
       price = memoryCardOption?.price || 15;
@@ -216,6 +227,15 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
       toast({
         title: 'Choose a camera',
         description: 'Pick a camera from the price list, or choose Custom and enter it yourself.',
+        variant: 'destructive'
+      });
+      return;
+    }
+
+    if (deviceType === 'hdd' && unitPrice <= 0) {
+      toast({
+        title: 'No HDD price',
+        description: `The price list has no price for the ${hddLabelOf(hddCapacity)} hard disk. Add it to the price list, or type the price in Unit Price.`,
         variant: 'destructive'
       });
       return;
@@ -533,7 +553,7 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
     } else if (device.category === 'nvr') {
       return `${NVR_CHANNELS.find(c => c.value === device.nvr_channels)?.label || device.nvr_channels}`;
     } else if (device.category === 'hdd') {
-      return `${HDD_CAPACITIES.find(h => h.value === device.hdd_capacity)?.label || device.hdd_capacity}`;
+      return hddLabelOf(String(device.hdd_capacity ?? ''));
     } else if (device.category === 'memory_card') {
       return `${MEMORY_CARD_CAPACITIES.find(m => m.value === device.memory_card_capacity)?.label || device.memory_card_capacity}`;
     }
@@ -763,9 +783,9 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {HDD_CAPACITIES.map(capacity => (
-                      <SelectItem key={capacity.value} value={capacity.value}>
-                        {capacity.label}
+                    {hddCapacityOptions.map(cap => (
+                      <SelectItem key={cap} value={cap}>
+                        {hddLabelOf(cap)}{findHddPrice(priceRows, cap) ? ` — EGP ${findHddPrice(priceRows, cap).toLocaleString()}` : ''}
                       </SelectItem>
                     ))}
                   </SelectContent>
