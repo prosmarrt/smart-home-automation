@@ -9,6 +9,7 @@
 
 import { typeSuffix } from '@/utils/deviceTypeText';
 import jsPDF from 'jspdf';
+import { drawQuotationNote } from '@/utils/quotationNote';
 import autoTable from 'jspdf-autotable';
 import type { Device, Room, ClientInfo } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
@@ -473,6 +474,9 @@ export async function exportBriefToPDF({
   doc.setTextColor(0, 0, 0);
 
   ty = 22;
+
+  // Preliminary-quotation note (Arabic first, English under it)
+  ty = drawQuotationNote(doc, ty, pw, doc.internal.pageSize.getHeight()) + 10;
 
   // Important Notice
   doc.setFontSize(9);

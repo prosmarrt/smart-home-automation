@@ -80,6 +80,7 @@ import { typeSuffix } from '@/utils/deviceTypeText';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { loadInstallWeightData, makeWeightOf } from '@/utils/installationShare';
+import { drawQuotationNote } from '@/utils/quotationNote';
 import type { Device, Room, ClientInfo, DiscountType, Payment } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
 import smartSystemsLogoImage from '/smart-systems-logo-transparent.png';
@@ -698,6 +699,9 @@ export async function exportToPDF({
   });
 
   yPosition = (doc as any).lastAutoTable.finalY + 10;
+
+  // Preliminary-quotation note, directly under the totals: Arabic first, English under it
+  yPosition = drawQuotationNote(doc, yPosition, pageWidth, pageHeight) + 12;
 
   if (yPosition > pageHeight - 60) {
     doc.addPage();

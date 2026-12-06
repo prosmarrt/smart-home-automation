@@ -1,0 +1,128 @@
+import type { jsPDF } from 'jspdf';
+
+/**
+ * The preliminary-quotation note printed on every quotation PDF: Arabic first, English directly under it.
+ * To change the wording, edit these two strings only - nothing else in the PDF holds this text.
+ */
+export const QUOTATION_NOTE_AR =
+  'ملاحظة مهمة: هذا العرض مبدئي بناءً على المعاينة التي تمت وقت الزيارة، وقد تزيد الكميات أو تقل وقت التركيب الفعلي، ويتم المحاسبة على ما تم تركيبه.';
+
+export const QUOTATION_NOTE_EN =
+  'Important note: this quotation is preliminary and based on the survey carried out during the site visit. Quantities may increase or decrease at actual installation, and billing is for what is actually installed.';
+
+/** The quotation PDFs are laid out in millimetres; font sizes are in points. */
+const PT_TO_MM = 0.352778;
+
+/**
+ * Arabic cannot be written with jsPDF's built-in fonts: they carry no Arabic glyphs and jsPDF draws letters
+ * left to right without joining them, so the line would print as disconnected, reversed letters. The browser
+ * shapes Arabic correctly, so the line is drawn on a canvas (6x, about 430 dpi) and placed in the PDF as an
+ * image, which keeps it sharp on paper. Measured in points.
+ */
+function arabicLineImage(text: string, widthPt: number, fontSizePt: number) {
+  // 4x is about 290 dpi at the size it is printed, and the line is kept as a JPEG (the box colour as its
+  // background) so a quotation PDF does not grow by a couple of megabytes.
+  const scale = 4;
+  const background = '#fff9e6';
+  const family = "'Segoe UI', Tahoma, 'Noto Naskh Arabic', 'Traditional Arabic', Arial, sans-serif";
+  const font = `${fontSizePt}px ${family}`;
+
+  const probe = document.createElement('canvas').getContext('2d');
+  if (!probe) return null;
+  probe.font = font;
+
+  // wrap to the width of the box, keeping the words whole
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && probe.measureText(next).width > widthPt - 2) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+
+  const lineH = fontSizePt * 1.55;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(widthPt * scale);
+  canvas.height = Math.ceil(lineH * lines.length * scale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.scale(scale, scale);
+  ctx.fillStyle = background;
+  // fill the whole canvas: a leftover transparent row would print as a black line in the JPEG
+  ctx.fillRect(0, 0, canvas.width / scale, canvas.height / scale);
+  ctx.font = font;
+  ctx.fillStyle = '#1f2937';
+  ctx.textBaseline = 'middle';
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  lines.forEach((l, i) => ctx.fillText(l, widthPt - 1, i * lineH + lineH / 2));
+
+  return { url: canvas.toDataURL('image/jpeg', 0.95), heightPt: canvas.height / scale };
+}
+
+/** Everything the note block needs, measured once, so a caller can check the space before drawing it. */
+export function quotationNoteLayout(doc: jsPDF, pageWidth: number) {
+  const margin = 15;
+  const boxW = pageWidth - margin * 2;
+  const pad = 6;
+  const innerW = boxW - pad * 2;
+  const sizePt = 10;
+  const lineH = sizePt * 1.35 * PT_TO_MM;
+
+  // the Arabic face sits a little smaller than Helvetica at the same size, so it is set half a point up
+  const arabic = arabicLineImage(QUOTATION_NOTE_AR, innerW / PT_TO_MM, sizePt + 0.5);
+  const arabicH = arabic ? arabic.heightPt * PT_TO_MM : 0;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(sizePt);
+  const englishLines = doc.splitTextToSize(QUOTATION_NOTE_EN, innerW) as string[];
+  const englishH = englishLines.length * lineH;
+  const boxH = pad + arabicH + (arabic ? 4 : 0) + englishH + pad;
+
+  return { margin, boxW, pad, innerW, sizePt, lineH, arabic, englishLines, arabicH, englishH, boxH };
+}
+
+/**
+ * Draws the note block (light amber box, Arabic line then the English one) starting at startY and returns the
+ * Y position just under it. Moves to a new page first when the block would not fit on this one.
+ */
+export function drawQuotationNote(
+  doc: jsPDF,
+  startY: number,
+  pageWidth: number,
+  pageHeight: number,
+  layout: ReturnType<typeof quotationNoteLayout> = quotationNoteLayout(doc, pageWidth),
+): number {
+  const { margin, boxW, pad, innerW, sizePt, lineH, arabic, englishLines, arabicH, boxH } = layout;
+
+  let y = startY;
+  if (y + boxH > pageHeight - 15) {
+    doc.addPage();
+    y = 15;
+  }
+
+  doc.setFillColor(255, 249, 230);
+  doc.setDrawColor(226, 190, 110);
+  doc.setLineWidth(0.4);
+  doc.roundedRect(margin, y, boxW, boxH, 2, 2, 'FD');
+  doc.setLineWidth(0.2);
+
+  let inner = y + pad;
+  if (arabic) {
+    doc.addImage(arabic.url, 'JPEG', margin + pad, inner, innerW, arabicH);
+    inner += arabicH + 4;
+  }
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(sizePt);
+  doc.setTextColor(31, 41, 55);
+  englishLines.forEach((line, i) => doc.text(line, margin + pad, inner + lineH * i + sizePt * PT_TO_MM * 0.82));
+  doc.setTextColor(0, 0, 0);
+
+  return y + boxH;
+}
