@@ -8,7 +8,9 @@ import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
-import type { Room, Device, Protocol } from '@/types/types';
+import type { Room, Device, Protocol, DevicePrice, IntercomType } from '@/types/types';
+import { brandOfRow } from '@/utils/brands';
+import { typeLabel } from '@/hooks/useDeviceTypes';
 
 interface IRRemotesSectionProps {
   rooms: Room[];
@@ -34,6 +36,8 @@ export default function IRRemotesSection({ rooms, devices, onDevicesChange, defa
   const [quantity, setQuantity] = useState(1);
   const [unitPrice, setUnitPrice] = useState(0);
   const [selectedDevices, setSelectedDevices] = useState<string[]>([]);
+  const [priceRows, setPriceRows] = useState<DevicePrice[]>([]);
+  const [irPick, setIrPick] = useState(''); // '' = nothing picked (the protocol's own price), else a price-list row id
   const { toast } = useToast();
 
   const irDevices = devices.filter(d => d.category === 'ir_remote');
@@ -43,10 +47,35 @@ export default function IRRemotesSection({ rooms, devices, onDevicesChange, defa
   }, [defaultProtocol]);
 
   useEffect(() => {
+    let live = true;
+    devicePricesApi.getAll().then((all) => { if (live) setPriceRows(all); }).catch(() => { if (live) setPriceRows([]); });
+    return () => { live = false; };
+  }, [refreshKey]);
+
+  // every IR remote row for the chosen protocol, with its own type (usb / battery / ceiling mount), brand and price.
+  // A row with no protocol is offered under every protocol: nothing that exists in the list is hidden.
+  const irRows = priceRows.filter((r) => r.category === 'ir_remote' && Number(r.unit_price) > 0);
+  const irOptions = irRows
+    .filter((r) => !r.protocol || String(r.protocol).toLowerCase() === String(protocol).toLowerCase())
+    .sort((a, b) => Number(a.unit_price) - Number(b.unit_price));
+  const irLabel = (r: DevicePrice) =>
+    [r.intercom_type ? typeLabel(String(r.intercom_type)) : 'IR Remote', brandOfRow(r), r.protocol ? String(r.protocol).toUpperCase() : '']
+      .filter(Boolean).join(' · ');
+  const pickedIr = irOptions.find((r) => r.id === irPick);
+  const pickIr = (id: string) => {
+    setIrPick(id);
+    const r = irOptions.find((x) => x.id === id);
+    if (!r) return;
+    if (r.protocol) setProtocol(r.protocol as Protocol);
+    setUnitPrice(Number(r.unit_price));
+  };
+
+  useEffect(() => {
     loadPrice();
-  }, [protocol, refreshKey]);
+  }, [protocol, refreshKey, irPick]);
 
   const loadPrice = async () => {
+    if (pickedIr) { setUnitPrice(Number(pickedIr.unit_price)); return; } // the price comes from the picked row
     const price = await devicePricesApi.getPrice('ir_remote', protocol, undefined, undefined);
     setUnitPrice(price);
   };
@@ -88,7 +117,9 @@ export default function IRRemotesSection({ rooms, devices, onDevicesChange, defa
         quantity,
         unit_price: unitPrice,
         vat_rate: 0,
-        ir_devices: selectedDevices
+        ir_devices: selectedDevices,
+        intercom_type: pickedIr?.intercom_type ? (pickedIr.intercom_type as IntercomType) : undefined,
+        brand: pickedIr ? (brandOfRow(pickedIr) || undefined) : undefined
       ,
           device_name: undefined,
           
@@ -104,13 +135,15 @@ export default function IRRemotesSection({ rooms, devices, onDevicesChange, defa
         quantity,
         unit_price: unitPrice,
         vat_rate: 0,
-        ir_devices: selectedDevices
+        ir_devices: selectedDevices,
+        intercom_type: pickedIr?.intercom_type ? (pickedIr.intercom_type as IntercomType) : undefined,
+        brand: pickedIr ? (brandOfRow(pickedIr) || undefined) : undefined
       });
         onDevicesChange([...devices, device]);
       }
       
       setQuantity(1);
-      setUnitPrice(45);
+      setUnitPrice(pickedIr ? Number(pickedIr.unit_price) : 45);
       setRoomId('unassigned');
       setSelectedDevices([]);
       
@@ -282,6 +315,23 @@ export default function IRRemotesSection({ rooms, devices, onDevicesChange, defa
                     <SelectItem value="lan">LAN</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>IR Remote (from price list)</Label>
+              <Select value={irPick} onValueChange={pickIr}>
+                <SelectTrigger>
+                  <SelectValue placeholder={irOptions.length ? 'Select the remote...' : 'None in the price list'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {irOptions.map((r) => (
+                    <SelectItem key={r.id} value={r.id}>{irLabel(r)} — EGP {Number(r.unit_price).toLocaleString()}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {irOptions.length === 0 && (
+                <p className="text-xs text-muted-foreground">No IR remote on {String(protocol).toUpperCase()} in your price list.</p>
+              )}
             </div>
 
             <div className="space-y-2">

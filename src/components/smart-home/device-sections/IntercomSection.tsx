@@ -42,8 +42,10 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
   const { types: priceTypes, rows: priceRows } = useDeviceTypes('intercom');
   // brands: the brands of his own intercom rows first, then the brands he keeps in Pricing Management > Brands
   const intercomBrands = brandOptionsFor(priceRows.filter((r) => r.category === 'intercom'), managedIntercomBrands, DEFAULT_INTERCOM_BRANDS);
+  // only the intercom types his price list actually has (camera doorbell, indoor station screen, kit ...): the generic
+  // "Doorbell" / "Indoor Station" entries are only kept when the list has no intercom row at all
   const typeOptions = (() => {
-    const all = Array.from(new Set(['doorbell', 'indoor_station', ...priceTypes]));
+    const all = priceTypes.length ? Array.from(new Set(priceTypes)) : ['doorbell', 'indoor_station'];
     if (!brand) return all;
     const mine = priceRows.filter((r) => r.category === 'intercom' && rowIsBrand(r, brand) && Number(r.unit_price) > 0);
     if (mine.length === 0) return all; // this brand has no intercom row: it is only a label, the types stay
@@ -54,6 +56,11 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
   useEffect(() => {
     setProtocol(INTERCOM_PROTOCOLS.includes(defaultProtocol) ? defaultProtocol : 'wired');
   }, [defaultProtocol]);
+
+  // a type that the price list no longer has is replaced by one it does have, so the Type dropdown is never blank
+  useEffect(() => {
+    if (typeOptions.length > 0 && !typeOptions.includes(intercomType)) setIntercomType(typeOptions[0]);
+  }, [typeOptions.join('|')]);
 
   // the chosen type is priced under certain protocols in the price list: switch to one of them when the current one has no price
   useEffect(() => {

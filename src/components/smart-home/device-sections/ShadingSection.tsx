@@ -1,6 +1,6 @@
 import { useBrands } from '@/hooks/useBrands';
 import { withExtraBrands } from '@/utils/deviceBrands';
-import { brandOptionsFor } from '@/utils/brands';
+import { brandOfRow, brandOptionsFor, rowIsBrand } from '@/utils/brands';
 import { useState, useEffect } from 'react';
 import { Plus, Trash2, Blinds } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ModelAutocomplete } from '@/components/ui/model-autocomplete';
 import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
-import type { Room, Device, Protocol, SwitchGang, DeviceCategory, DevicePrice } from '@/types/types';
+import type { Room, Device, Protocol, SwitchGang, DeviceCategory, DevicePrice, IntercomType } from '@/types/types';
+import { typeLabel } from '@/hooks/useDeviceTypes';
 
 interface ShadingSectionProps {
   rooms: Room[];
@@ -44,6 +45,7 @@ export default function ShadingSection({ rooms, devices, onDevicesChange, defaul
   const [quantity, setQuantity] = useState(1);
   const [unitPrice, setUnitPrice] = useState(0);
   const [brand, setBrand] = useState('none');
+  const [railPick, setRailPick] = useState(''); // curtain rail: the picked price-list row (straight / wavy)
   const [model, setModel] = useState('');
   const [deviceName, setDeviceName] = useState('');
   const [description, setDescription] = useState('');
@@ -61,6 +63,19 @@ export default function ShadingSection({ rooms, devices, onDevicesChange, defaul
   }, [refreshKey]);
   const SHADING_CATEGORIES = ['shutter_switch', 'mini_shutter_switch', 'smart_shutter_switch', 'touch_shutter_switch', 'curtain_switch', 'curtain_motor', 'curtain_rail', 'roller_blind_motor'];
   const shadingBrands = brandOptionsFor(priceRows.filter((r) => SHADING_CATEGORIES.includes(String(r.category))), managedShadingBrands, KNOWN_SHADING_BRANDS);
+  // Curtain rail: straight and wavy are two products in his price list, so the rail is picked from his own rows
+  const railOptions = priceRows
+    .filter((r) => r.category === 'curtain_rail' && Number(r.unit_price) > 0)
+    .sort((a, b) => Number(a.unit_price) - Number(b.unit_price));
+  const pickedRail = railOptions.find((r) => r.id === railPick);
+  const pickRail = (id: string) => {
+    setRailPick(id);
+    const r = railOptions.find((x) => x.id === id);
+    if (!r) return;
+    setUnitPrice(Number(r.unit_price));
+    const rb = brandOfRow(r);
+    if (rb) setBrand(shadingBrands.find((b) => rowIsBrand({ brand: b }, rb)) ?? rb);
+  };
 
   const shadingDevices = devices.filter(d => 
     d.category === 'shutter_switch' ||
@@ -77,11 +92,15 @@ export default function ShadingSection({ rooms, devices, onDevicesChange, defaul
     setProtocol(defaultProtocol || 'zigbee');
   }, [defaultProtocol]);
 
+  // the picked rail belongs to the curtain rail tab only
+  useEffect(() => { setRailPick(''); }, [deviceType]);
+
   useEffect(() => {
     loadPrice();
-  }, [deviceType, gang, protocol, brand, refreshKey]);
+  }, [deviceType, gang, protocol, brand, refreshKey, railPick]);
 
   const loadPrice = async () => {
+    if (deviceType === 'curtain_rail' && pickedRail) { setUnitPrice(Number(pickedRail.unit_price)); return; }
     const category: DeviceCategory = deviceType;
     const needsGang = deviceType === 'shutter_switch' || deviceType === 'smart_shutter_switch';
     const needsProtocol = deviceType !== 'curtain_rail';
@@ -118,6 +137,7 @@ export default function ShadingSection({ rooms, devices, onDevicesChange, defaul
           unit_price: unitPrice,
           vat_rate: 0,
           gang: needsGang ? gang : undefined,
+          intercom_type: deviceType === 'curtain_rail' && pickedRail?.intercom_type ? (pickedRail.intercom_type as IntercomType) : undefined,
           device_name: deviceName || undefined,
           brand: (brand && brand !== 'none') ? brand : undefined,
           model: model || undefined,
@@ -135,6 +155,7 @@ export default function ShadingSection({ rooms, devices, onDevicesChange, defaul
           unit_price: unitPrice,
           vat_rate: 0,
           gang: needsGang ? gang : undefined,
+          intercom_type: deviceType === 'curtain_rail' && pickedRail?.intercom_type ? (pickedRail.intercom_type as IntercomType) : undefined,
           device_name: deviceName || undefined,
           brand: (brand && brand !== 'none') ? brand : undefined,
           model: model || undefined,
@@ -488,6 +509,24 @@ export default function ShadingSection({ rooms, devices, onDevicesChange, defaul
 
             <TabsContent value="curtain_rail" className="space-y-4 mt-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Curtain Rail (from price list)</Label>
+                  <Select value={railPick} onValueChange={pickRail}>
+                    <SelectTrigger>
+                      <SelectValue placeholder={railOptions.length ? 'Select straight or wavy...' : 'None in the price list'} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {railOptions.map((r) => (
+                        <SelectItem key={r.id} value={r.id}>
+                          {[r.intercom_type ? typeLabel(String(r.intercom_type)) : 'Curtain Rail', brandOfRow(r)].filter(Boolean).join(' · ')} — EGP {Number(r.unit_price).toLocaleString()}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {railOptions.length === 0 && (
+                    <p className="text-xs text-muted-foreground">No curtain rail row in your price list.</p>
+                  )}
+                </div>
                 <div className="space-y-2">
                   <Label>Device Name (Optional)</Label>
                   <Input
