@@ -1,5 +1,6 @@
 import { useBrands } from '@/hooks/useBrands';
 import { withExtraBrands } from '@/utils/deviceBrands';
+import { brandOptionsFor, rowIsBrand } from '@/utils/brands';
 import { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, Check, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ModelAutocomplete } from '@/components/ui/model-autocomplete';
 import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
-import type { Room, Device, Protocol, SwitchGang, DeviceCategory, IntercomType } from '@/types/types';
+import type { Room, Device, Protocol, SwitchGang, DeviceCategory, IntercomType, DevicePrice } from '@/types/types';
 import { useDeviceTypes, typeLabel } from '@/hooks/useDeviceTypes';
 import { useSheetProducts } from '@/hooks/useSheetProducts';
 import { findPrice } from '@/utils/priceResolver';
@@ -53,7 +54,19 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
   const familyName = familyKey ? sheet.nameOf(familyKey) : '';
   const category: DeviceCategory = familyKey ? 'custom_device' : switchType === 'mini' ? 'mini_switch' : 'touch_switch';
   const { types: builtinTypes, rows: priceRows } = useDeviceTypes(category, protocol, gang, refreshKey);
-  const availableTypes = familyKey ? sheet.typesOf(familyKey, protocol, gang) : builtinTypes;
+  const chosenBrand = brand === 'none' ? '' : brand;
+  const switchRows = priceRows.filter((r) => r.category === 'mini_switch' || r.category === 'touch_switch');
+  // the Type list follows the brand: with a brand picked, only the types his price list has for that brand are offered
+  const typesForBrand = (types: string[], rows: DevicePrice[]) => {
+    if (!chosenBrand) return types;
+    const mine = rows.filter((r) => rowIsBrand(r, chosenBrand) && r.intercom_type && Number(r.unit_price) > 0);
+    if (mine.length === 0) return types; // this brand has no row for this product: it is only a label, the types stay
+    const offered = new Set(mine.map((r) => String(r.intercom_type)));
+    return types.filter((t) => offered.has(t));
+  };
+  const availableTypes = familyKey
+    ? typesForBrand(sheet.typesOf(familyKey, protocol, gang), sheet.rowsOf(familyKey))
+    : typesForBrand(builtinTypes, switchRows.filter((r) => r.category === category));
   const { fmtFor } = useOptionPrices(
     GANGS.map(g => ({ category, protocol, gang: g })),
     [switchType, protocol, refreshKey]
@@ -69,8 +82,9 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
     return p > 0 ? `EGP ${p.toLocaleString('en-US', { maximumFractionDigits: 0 })}` : null;
   };
 
-  // Common switch brands
-  const switchBrands = useBrands('switches', withExtraBrands([
+  // Brands: the brands of his own switch rows in the price list first (the Brand column, or a brand named in the
+  // product), then the brands he keeps in Pricing Management > Brands. One entry per brand however the sheet spells it.
+  const managedSwitchBrands = useBrands('switches', withExtraBrands([
     'Aqara',
     'Sonoff',
     'Tuya',
@@ -82,6 +96,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
     'Schneider Electric',
     'Other'
   ]));
+  const switchBrands = brandOptionsFor([...switchRows, ...sheet.rows], managedSwitchBrands);
 
   // built-in switches + the switch families that come from the price sheet (matched by their name)
   const familyNames = new Set(sheet.products.map((p) => p.key));
@@ -115,7 +130,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
       setUnitPrice(findPrice(priceRows, { category, protocol, gang, intercom_type: deviceType }));
       return;
     }
-    const price = await devicePricesApi.getPrice(category, protocol, gang, undefined);
+    const price = await devicePricesApi.getPrice(category, protocol, gang, undefined, chosenBrand || undefined);
     setUnitPrice(price);
   };
 

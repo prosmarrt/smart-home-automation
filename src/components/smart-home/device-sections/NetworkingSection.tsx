@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
 import type { Room, Device, DevicePrice, Protocol, DeviceCategory, IntercomType } from '@/types/types';
 import { useOptionPrices } from '@/hooks/useOptionPrices';
+import { brandOfRow, brandOptionsFor, brandsFromRows, rowIsBrand } from '@/utils/brands';
 
 interface NetworkingSectionProps {
   defaultProtocol?: Protocol;
@@ -78,7 +79,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
     .sort((a, b) => Number(a.unit_price) - Number(b.unit_price));
   const meshLabel = (r: DevicePrice) => {
     const name = String(r.device_name ?? '').trim() || String(r.model ?? '').trim() || 'Mesh Wi-Fi';
-    const brand = String(r.brand ?? '').trim();
+    const brand = brandOfRow(r);
     return brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${name}` : name;
   };
   const pickedMesh = meshOptions.find((r) => r.id === meshPick);
@@ -87,7 +88,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
   // The row with no model is the generic access point price, which the device type already used.
   const apModelOf = (r: DevicePrice) => {
     const name = String(r.device_name ?? r.model ?? '').trim();
-    const brand = String(r.brand ?? '').trim();
+    const brand = brandOfRow(r);
     if (brand && name.toLowerCase().startsWith(brand.toLowerCase())) {
       const rest = name.slice(brand.length).replace(/^[\s/,-]+/, '').trim();
       if (rest) return rest; // "Tenda AP i24" with brand Tenda is the model "AP i24"
@@ -96,7 +97,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
   };
   const apLabel = (r: DevicePrice) => {
     const name = String(r.device_name ?? r.model ?? '').trim() || 'Access Point';
-    const brand = String(r.brand ?? '').trim();
+    const brand = brandOfRow(r);
     return brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${name}` : name;
   };
   const apOptions = priceRows
@@ -122,40 +123,34 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
 
   // brands come from the price list: the brands of the rows of the product being added (access point, switch or mesh).
   // The fixed list is only a fallback when the price list has no row with a brand for this product.
-  const rowBrandOf = (r: DevicePrice) => {
-    const b = String(r.brand ?? '').trim();
-    if (b) return b;
-    const text = `${r.device_name ?? ''} ${r.model ?? ''}`.toLowerCase();
-    return BASE_BRANDS.find((x) => text.includes(x.toLowerCase())) ?? '';
-  };
+  const rowBrandOf = (r: DevicePrice) => brandOfRow(r);
   const typeRows: DevicePrice[] =
     deviceType === 'access_point' ? priceRows.filter((r) => r.category === 'access_point' && Number(r.unit_price) > 0 && apModelOf(r))
     : deviceType === 'network_switch' ? priceRows.filter((r) => r.category === 'network_switch' && Number(r.unit_price) > 0)
     : deviceType === 'mesh_wifi' ? priceRows.filter((r) => isMeshRow(r) && Number(r.unit_price) > 0)
     : priceRows.filter((r) => ['network_switch', 'access_point', 'mesh_wifi', 'networking'].includes(r.category));
   const brandOptions = (() => {
-    const seen = new Map<string, string>();
-    typeRows.forEach((r) => { const b = rowBrandOf(r); if (b && !seen.has(b.toLowerCase())) seen.set(b.toLowerCase(), b); });
-    if (seen.size === 0) BASE_BRANDS.forEach((b) => seen.set(b.toLowerCase(), b));
-    return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
+    const fromSheet = brandsFromRows(typeRows);
+    if (fromSheet.length) return fromSheet; // his own brands, one spelling each
+    return [...BASE_BRANDS].sort((a, b) => a.localeCompare(b));
   })();
   const chosenBrand = brandSel === OTHER_BRAND ? brandOther.trim() : brandSel;
   // picking a price-list row preselects its brand; the user can still change it
   const presetBrand = (raw: unknown) => {
-    const b = String(raw ?? '').trim();
+    const b = brandOfRow({ brand: raw });
     if (!b) { setBrandSel(''); setBrandOther(''); return; }
-    const hit = brandOptions.find((x) => x.toLowerCase() === b.toLowerCase());
+    const hit = brandOptions.find((x) => rowIsBrand({ brand: x }, b));
     if (hit) { setBrandSel(hit); setBrandOther(''); } else { setBrandSel(OTHER_BRAND); setBrandOther(b); }
   };
 
   // cascade: once a brand is chosen, the model dropdowns list only that brand's rows
-  const brandMatches = (r: DevicePrice) => !chosenBrand || rowBrandOf(r).toLowerCase() === chosenBrand.toLowerCase();
+  const brandMatches = (r: DevicePrice) => rowIsBrand(r, chosenBrand);
   // every network switch in the price list is offered, with its port count, brand and price
   const switchOptions = priceRows
     .filter((r) => r.category === 'network_switch' && Number(r.unit_price) > 0 && brandMatches(r))
     .sort((a, b) => (Number(a.switch_ports) || 0) - (Number(b.switch_ports) || 0) || Number(a.unit_price) - Number(b.unit_price));
   const switchLabel = (r: DevicePrice) =>
-    [r.switch_ports ? `${r.switch_ports}-Port` : '', r.switch_type === 'poe' ? 'PoE' : '', String(r.brand ?? '').trim(), 'Network Switch']
+    [r.switch_ports ? `${r.switch_ports}-Port` : '', r.switch_type === 'poe' ? 'PoE' : '', rowBrandOf(r), 'Network Switch']
       .filter(Boolean).join(' ');
   const pickedSwitch = switchOptions.find((r) => r.id === switchPick);
   const pickSwitch = (id: string) => {
@@ -183,6 +178,9 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
     setSwitchPick('');
     setApPick(NO_AP_MODEL);
     setAccessPointModel('');
+    // a brand picked for one product (a mesh brand) must not filter the next product's list to nothing
+    setBrandSel('');
+    setBrandOther('');
   }, [deviceType]);
 
   // the generic access point price is the row with no model, not the newest access point row (which may be a model)
@@ -243,7 +241,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
       // Prepare brand and model based on device type
       const meshName = pickedMesh ? (pickedMesh.device_name || pickedMesh.model || meshLabel(pickedMesh)) : meshModel.trim();
       const pickedRow = deviceType === 'mesh_wifi' ? pickedMesh : deviceType === 'network_switch' ? pickedSwitch : deviceType === 'access_point' ? pickedAp : undefined;
-      const brand = (chosenBrand || (pickedRow ? String(pickedRow.brand ?? '').trim() : '')) || undefined;
+      const brand = (chosenBrand || (pickedRow ? rowBrandOf(pickedRow) : '')) || undefined;
       const model = deviceType === 'access_point' ? accessPointModel : undefined;
       // the type of the picked row travels with the device, so a price refresh finds that model's row and not another one
       const rowType = pickedRow?.intercom_type ? (pickedRow.intercom_type as IntercomType) : undefined;
@@ -572,7 +570,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
                 <Label>Mesh System (from price list)</Label>
                 <Select value={meshPick} onValueChange={pickMesh}>
                   <SelectTrigger>
-                    <SelectValue placeholder={meshOptions.filter(brandMatches).length ? 'Select a mesh system...' : 'None in the price list - choose Custom'} />
+                    <SelectValue placeholder={meshOptions.filter(brandMatches).length ? 'Select a mesh system...' : (chosenBrand ? `No ${chosenBrand} mesh system in the price list` : 'None in the price list - choose Custom')} />
                   </SelectTrigger>
                   <SelectContent>
                     {meshOptions.filter(brandMatches).map((r) => (
@@ -589,7 +587,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
                 <Label>Network Switch (from price list)</Label>
                 <Select value={switchPick} onValueChange={pickSwitch}>
                   <SelectTrigger>
-                    <SelectValue placeholder={switchOptions.length ? (chosenBrand ? `Select a ${chosenBrand} switch...` : 'Select ports / switch...') : 'None in the price list - choose Custom'} />
+                    <SelectValue placeholder={switchOptions.length ? (chosenBrand ? `Select a ${chosenBrand} switch...` : 'Select ports / switch...') : (chosenBrand ? `No ${chosenBrand} switch in the price list` : 'None in the price list - choose Custom')} />
                   </SelectTrigger>
                   <SelectContent>
                     {switchOptions.map((r) => (

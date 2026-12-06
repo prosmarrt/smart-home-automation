@@ -1,5 +1,6 @@
 import { useBrands } from '@/hooks/useBrands';
 import { withExtraBrands } from '@/utils/deviceBrands';
+import { brandOptionsFor } from '@/utils/brands';
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,7 +12,7 @@ import { Trash2, Plus } from 'lucide-react';
 import { ModelAutocomplete } from '@/components/ui/model-autocomplete';
 import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
-import type { Device, Protocol, Room } from '@/types/types';
+import type { Device, Protocol, Room, DevicePrice } from '@/types/types';
 
 interface SmartPlugsSectionProps {
   devices: Device[];
@@ -38,8 +39,8 @@ export default function SmartPlugsSection({
   const [description, setDescription] = useState('');
   const { toast } = useToast();
 
-  // Common smart plug brands
-  const plugBrands = useBrands('smart-plugs', withExtraBrands([
+  // Smart plug brands: his own plug rows first, then the brands he keeps in Pricing Management > Brands
+  const managedPlugBrands = useBrands('smart-plugs', withExtraBrands([
     'Aqara',
     'Sonoff',
     'Tuya',
@@ -50,6 +51,13 @@ export default function SmartPlugsSection({
     'Gosund',
     'Other'
   ]));
+  const [priceRows, setPriceRows] = useState<DevicePrice[]>([]);
+  useEffect(() => {
+    let live = true;
+    devicePricesApi.getAll().then((all) => { if (live) setPriceRows(all); }).catch(() => { if (live) setPriceRows([]); });
+    return () => { live = false; };
+  }, [refreshKey]);
+  const plugBrands = brandOptionsFor(priceRows.filter((r) => r.category === 'smart_plug'), managedPlugBrands);
 
   const smartPlugs = devices.filter(d => d.category === 'smart_plug');
 
@@ -59,10 +67,10 @@ export default function SmartPlugsSection({
 
   useEffect(() => {
     loadPrice();
-  }, [protocol, refreshKey]);
+  }, [protocol, brand, refreshKey]);
 
   const loadPrice = async () => {
-    const price = await devicePricesApi.getPrice('smart_plug', protocol, undefined, undefined);
+    const price = await devicePricesApi.getPrice('smart_plug', protocol, undefined, undefined, brand !== 'none' ? brand : undefined);
     setUnitPrice(price);
   };
 

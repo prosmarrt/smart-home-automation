@@ -70,6 +70,76 @@ const brandFromName = (n: string) => NAME_BRANDS.find(([re]) => re.test(n))?.[1]
 const apBrandFromName = (n: string) => brandFromName(n) ?? AP_NAME_BRANDS.find(([re]) => re.test(n))?.[1];
 
 /**
+ * One brand, however the sheet spells it: "TP-Link", "TP Link", "tp-link", "tp_link" and "tplink" are the same brand.
+ * The key is its letters and digits only, so a brand picked in the app matches its rows whatever the sheet wrote.
+ */
+export const brandKey = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+/** The one spelling the app shows for a brand it knows. A brand it does not know keeps the sheet's own spelling. */
+const BRAND_SPELLINGS: Array<[string, string]> = [
+  ['tplink', 'TP-Link'],
+  ['tplinktapo', 'TP-Link Tapo'],
+  ['tapo', 'TP-Link Tapo'],
+  ['tplinkkasa', 'TP-Link Kasa'],
+  ['kasa', 'TP-Link Kasa'],
+  ['tenda', 'Tenda'],
+  ['cisco', 'Cisco'],
+  ['dlink', 'D-Link'],
+  ['mercusys', 'Mercusys'],
+  ['ubiquiti', 'Ubiquiti'],
+  ['unifi', 'Ubiquiti'],
+  ['mikrotik', 'MikroTik'],
+  ['ruijie', 'Ruijie'],
+  ['hikvision', 'Hikvision'],
+  ['hilook', 'Hikvision'],
+  ['aruba', 'Aruba'],
+  ['engenius', 'Engenius'],
+  ['avatto', 'Avatto'],
+  ['hazer', 'Hazer'],
+  ['avera', 'Avera'],
+  ['moes', 'Moes'],
+  ['aqara', 'Aqara'],
+  ['sonoff', 'Sonoff'],
+  ['tuya', 'Tuya'],
+  ['shelly', 'Shelly'],
+  ['xiaomi', 'Xiaomi'],
+  ['mijia', 'Xiaomi'],
+  ['zemismart', 'Zemismart'],
+  ['dooya', 'Dooya'],
+  ['meross', 'Meross'],
+  ['gosund', 'Gosund'],
+  ['philipshue', 'Philips Hue'],
+  ['legrand', 'Legrand'],
+  ['schneiderelectric', 'Schneider Electric'],
+  ['fibaro', 'Fibaro'],
+  ['neocoolcam', 'Neo Coolcam'],
+  ['ewelink', 'eWeLink'],
+  ['dahua', 'Dahua'],
+  ['ezviz', 'Ezviz'],
+  ['imou', 'Imou'],
+  ['unv', 'Uniview'],
+  ['uniview', 'Uniview'],
+  ['reolink', 'Reolink'],
+];
+
+/** "avatto" / "AVATTO" / "Avatto" -> "Avatto"; a brand the app does not know is kept as the sheet wrote it. */
+export function canonicalBrand(raw: unknown): string {
+  const text = String(raw ?? '').trim();
+  if (!text) return '';
+  return BRAND_SPELLINGS.find(([key]) => key === brandKey(text))?.[1] ?? text;
+}
+
+/** The brand a product name or model names ("tplink_deco_mesh_3pack", "Tenda AP i24"), in its one spelling. */
+export function brandFromText(text: unknown): string {
+  const n = slug(text);
+  if (!n) return '';
+  const found = brandFromName(n) ?? AP_NAME_BRANDS.find(([re]) => re.test(n))?.[1];
+  if (found) return canonicalBrand(found);
+  if (/(^|_)(deco|omada)(_|$)/.test(n)) return 'TP-Link';
+  return '';
+}
+
+/**
  * A product name that reads as an access point: "Access Point", "Tenda AP i24", "TP-Link EAP245",
  * "Cisco AIR-CAP3702I", "UniFi UAP-AC-Lite". Only the name decides; the Section column is not needed.
  */
@@ -407,7 +477,7 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
   }
 
   const brandCol = String(r.brand ?? '').trim();
-  if (brandCol) rec.brand = brandCol; // optional Brand column
+  if (brandCol) rec.brand = canonicalBrand(brandCol); // optional Brand column, in the one spelling the app shows
 
   if (protocol) {
     if (!PROTOCOLS.includes(protocol)) return `Invalid protocol "${protocol}"`;
@@ -423,7 +493,7 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
 
 /** Same configuration key the database uses to tell two price rows apart. */
 export const configKey = (p: PriceRecord) =>
-  [p.category, p.protocol, p.gang, p.intercom_type, p.camera_resolution, p.camera_type, p.nvr_channels, p.hdd_capacity, p.switch_ports, p.switch_type]
+  [p.category, p.protocol, p.gang, p.intercom_type, p.camera_resolution, p.camera_type, p.nvr_channels, p.hdd_capacity, p.switch_ports, p.switch_type, brandKey(p.brand)]
     .map((v) => v ?? '')
     .join('|');
 
@@ -473,6 +543,10 @@ export function dedupeKey(p: Record<string, unknown>): string {
     ap ? '' : nvr === null ? typeOf(p as { category?: unknown; device_name?: unknown; intercom_type?: unknown }) : '',
     // cameras, mesh systems and hubs are told apart by brand and model, not only by their configuration columns
     ap ? accessPointKey(p) : ['camera', 'wifi_camera', 'mesh_wifi', 'zigbee_hub', 'matter_hub', 'network_switch'].includes(String(p.category)) ? `${slug(p.brand)}|${slug(p.device_name)}` : '',
+    // the brand is part of the row's identity for every product: two rows that differ only in brand are two products
+    // (a Tenda 8-port switch and a TP-Link 8-port switch), never one row that overwrites the other. Any spelling of the
+    // same brand ("tp_link", "TP-Link", "TP Link") is one brand here.
+    brandKey(p.brand),
     p.camera_resolution, p.camera_type, nvr === null ? p.nvr_channels : nvr, p.hdd_capacity, p.switch_ports, p.switch_type,
   ].map(lc).join('|');
 }

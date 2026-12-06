@@ -10,6 +10,7 @@ import { devicesApi, devicePricesApi } from '@/db/api';
 import type { Room, Device, Protocol, IntercomType } from '@/types/types';
 import { useDeviceTypes, typeLabel } from '@/hooks/useDeviceTypes';
 import { useBrands } from '@/hooks/useBrands';
+import { brandOptionsFor, rowIsBrand } from '@/utils/brands';
 
 interface IntercomSectionProps {
   defaultProtocol?: Protocol;
@@ -28,7 +29,7 @@ const lcase = (v: unknown) => String(v ?? '').trim().toLowerCase();
 export default function IntercomSection({ rooms, devices, onDevicesChange, defaultProtocol = 'wired', isEditMode = false }: IntercomSectionProps) {
   const [intercomType, setIntercomType] = useState<string>('doorbell'); // doorbell / indoor_station / lan / wireless ... (from the price list)
   const [quantity, setQuantity] = useState<number>(1);
-  const intercomBrands = useBrands('intercom', DEFAULT_INTERCOM_BRANDS);
+  const managedIntercomBrands = useBrands('intercom', DEFAULT_INTERCOM_BRANDS);
   const [brand, setBrand] = useState(''); // optional: picked here, not kept in the price sheet
   const [protocol, setProtocol] = useState<Protocol>(INTERCOM_PROTOCOLS.includes(defaultProtocol) ? defaultProtocol : 'wired');
   const [roomId, setRoomId] = useState<string>('unassigned');
@@ -39,7 +40,16 @@ export default function IntercomSection({ rooms, devices, onDevicesChange, defau
   // EVERY intercom type that has a price in the price list (doorbell, indoor station, intercom kit, lan, wireless ...),
   // whatever its protocol: the protocol is chosen to match the type below, so a type is never hidden by it
   const { types: priceTypes, rows: priceRows } = useDeviceTypes('intercom');
-  const typeOptions = Array.from(new Set(['doorbell', 'indoor_station', ...priceTypes]));
+  // brands: the brands of his own intercom rows first, then the brands he keeps in Pricing Management > Brands
+  const intercomBrands = brandOptionsFor(priceRows.filter((r) => r.category === 'intercom'), managedIntercomBrands);
+  const typeOptions = (() => {
+    const all = Array.from(new Set(['doorbell', 'indoor_station', ...priceTypes]));
+    if (!brand) return all;
+    const mine = priceRows.filter((r) => r.category === 'intercom' && rowIsBrand(r, brand) && Number(r.unit_price) > 0);
+    if (mine.length === 0) return all; // this brand has no intercom row: it is only a label, the types stay
+    const offered = new Set(mine.map((r) => lcase(r.intercom_type)));
+    return all.filter((t) => offered.has(lcase(t)));
+  })();
 
   useEffect(() => {
     setProtocol(INTERCOM_PROTOCOLS.includes(defaultProtocol) ? defaultProtocol : 'wired');

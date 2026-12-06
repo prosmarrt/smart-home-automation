@@ -1,5 +1,6 @@
 import { useBrands } from '@/hooks/useBrands';
 import { withExtraBrands } from '@/utils/deviceBrands';
+import { brandOfRow, brandOptionsFor } from '@/utils/brands';
 import { useState, useEffect } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -72,11 +73,12 @@ export default function SensorsSection({ rooms, devices, onDevicesChange, defaul
     if (!r) return;
     if (r.protocol) setProtocol(r.protocol as Protocol);
     setUnitPrice(Number(r.unit_price));
-    setBrand(String(r.brand ?? '').trim() || 'none');
+    setBrand(brandOfRow(r) || 'none');
     setDescription(String(r.device_name ?? '').trim() || gasLabel(r));
   };
 
-  const sensorBrands = useBrands('sensors', withExtraBrands([
+  // Brands: the brands of his own sensor rows first, then the brands he keeps in Pricing Management > Brands
+  const managedSensorBrands = useBrands('sensors', withExtraBrands([
     'Aqara',
     'Sonoff',
     'Tuya',
@@ -86,6 +88,10 @@ export default function SensorsSection({ rooms, devices, onDevicesChange, defaul
     'Neo Coolcam',
     'Other'
   ]));
+  const sensorBrands = brandOptionsFor(
+    priceRows.filter((r) => SENSOR_CATEGORIES.some((s) => s.category === r.category)),
+    managedSensorBrands,
+  );
 
   const sensorDevices = devices.filter(d => 
     d.category === 'gas_sensor' || 
@@ -127,7 +133,7 @@ export default function SensorsSection({ rooms, devices, onDevicesChange, defaul
       default:
         category = 'gas_sensor';
     }
-    const price = await devicePricesApi.getPrice(category, protocol, undefined, undefined);
+    const price = await devicePricesApi.getPrice(category, protocol, undefined, undefined, brand !== 'none' ? brand : undefined);
     setUnitPrice(price);
   };
 

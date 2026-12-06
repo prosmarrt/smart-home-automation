@@ -1,5 +1,6 @@
 import { useBrands } from '@/hooks/useBrands';
 import { withExtraBrands } from '@/utils/deviceBrands';
+import { brandOptionsFor } from '@/utils/brands';
 import { useState, useEffect } from 'react';
 import { Plus, Trash2, Blinds } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ModelAutocomplete } from '@/components/ui/model-autocomplete';
 import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
-import type { Room, Device, Protocol, SwitchGang, DeviceCategory } from '@/types/types';
+import type { Room, Device, Protocol, SwitchGang, DeviceCategory, DevicePrice } from '@/types/types';
 
 interface ShadingSectionProps {
   rooms: Room[];
@@ -38,8 +39,9 @@ export default function ShadingSection({ rooms, devices, onDevicesChange, defaul
   const [editingName, setEditingName] = useState('');
   const { toast } = useToast();
 
-  // Shading device brands
-  const shadingBrands = useBrands('shading', withExtraBrands([
+  // Shading brands: his own shading rows first (the Brand column, or a brand named in the product), then the brands
+  // he keeps in Pricing Management > Brands.
+  const managedShadingBrands = useBrands('shading', withExtraBrands([
     'Aqara',
     'Tuya',
     'Sonoff',
@@ -49,6 +51,14 @@ export default function ShadingSection({ rooms, devices, onDevicesChange, defaul
     'Shelly',
     'Other'
   ]));
+  const [priceRows, setPriceRows] = useState<DevicePrice[]>([]);
+  useEffect(() => {
+    let live = true;
+    devicePricesApi.getAll().then((all) => { if (live) setPriceRows(all); }).catch(() => { if (live) setPriceRows([]); });
+    return () => { live = false; };
+  }, [refreshKey]);
+  const SHADING_CATEGORIES = ['shutter_switch', 'mini_shutter_switch', 'smart_shutter_switch', 'touch_shutter_switch', 'curtain_switch', 'curtain_motor', 'curtain_rail', 'roller_blind_motor'];
+  const shadingBrands = brandOptionsFor(priceRows.filter((r) => SHADING_CATEGORIES.includes(String(r.category))), managedShadingBrands);
 
   const shadingDevices = devices.filter(d => 
     d.category === 'shutter_switch' ||
@@ -78,7 +88,8 @@ export default function ShadingSection({ rooms, devices, onDevicesChange, defaul
       category,
       needsProtocol ? protocol : undefined,
       needsGang ? gang : undefined,
-      undefined
+      undefined,
+      brand !== 'none' ? brand : undefined
     );
     // roller blind: when the picked protocol has no price, use any roller blind row that has one, so a single price is never invisible
     if (!price && deviceType === 'roller_blind_motor') {

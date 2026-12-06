@@ -3,9 +3,12 @@ import type { Room, Device, ClientInfo, DevicePrice, DeviceCategory, Protocol, S
 import { priceHistoryApi } from './priceHistoryApi';
 import { priceApprovalsApi } from './priceApprovalsApi';
 import { withRetry, isTransientError } from '@/utils/retry';
-import { findNvrPrice } from '@/utils/priceSheetMap';
+import { findNvrPrice, brandKey } from '@/utils/priceSheetMap';
 
 export { priceApprovalsApi };
+
+/** A value for a case-insensitive exact match in PostgREST (ilike): its wildcards are escaped, the case is not. */
+const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 export async function getUserId(): Promise<string> {
   return withRetry(async () => {
@@ -283,24 +286,33 @@ export const devicePricesApi = {
 
   // NOTE: the price list may contain duplicate rows for one configuration (older Excel uploads did that).
   // maybeSingle() errors on duplicates and the caller then silently got 0, so take the newest row with a price instead.
-  async getPrice(category: DeviceCategory, protocol?: Protocol | null, gang?: SwitchGang | null, intercomType?: IntercomType | null): Promise<number> {
-    let query = supabase
-      .from('device_prices')
-      .select('unit_price')
-      .eq('category', category)
-      .gt('unit_price', 0);
+  // A brand is part of the row's identity: the price of a brand is the price of that brand's row.
+  async getPrice(category: DeviceCategory, protocol?: Protocol | null, gang?: SwitchGang | null, intercomType?: IntercomType | null, brand?: string | null): Promise<number> {
+    const build = () => {
+      let query = supabase
+        .from('device_prices')
+        .select('unit_price')
+        .eq('category', category)
+        .gt('unit_price', 0);
 
-    if (protocol != null) {
-      query = query.eq('protocol', protocol);
-    }
-    if (gang != null) {
-      query = query.eq('gang', gang);
-    }
-    if (intercomType != null) {
-      query = query.eq('intercom_type', intercomType);
-    }
+      if (protocol != null) {
+        query = query.eq('protocol', protocol);
+      }
+      if (gang != null) {
+        query = query.eq('gang', gang);
+      }
+      if (intercomType != null) {
+        query = query.eq('intercom_type', intercomType);
+      }
+      return query;
+    };
 
-    const { data } = await query.order('updated_at', { ascending: false }).limit(1);
+    // the brand's own row first (any spelling of it), then the row the list had before this brand was written
+    if (brand) {
+      const { data } = await build().ilike('brand', likeEscape(brand)).order('updated_at', { ascending: false }).limit(1);
+      if (data?.[0]?.unit_price) return data[0].unit_price;
+    }
+    const { data } = await build().order('updated_at', { ascending: false }).limit(1);
     return data?.[0]?.unit_price || 0;
   },
 
@@ -355,12 +367,18 @@ export const devicePricesApi = {
       const toldApartByName = ['custom_device', 'camera', 'wifi_camera', 'mesh_wifi', 'zigbee_hub', 'matter_hub'].includes(String(price.category))
         || (price.category === 'access_point' && !!price.device_name);
       if (toldApartByName && price.device_name) q = q.eq('device_name', price.device_name);
-      // the brand of an access point comes with its model (a sheet may leave the Brand column out on one import),
-      // so the model alone names the row and a missing brand never adds a second one
-      if (toldApartByName && price.brand && price.category !== 'access_point') q = q.eq('brand', price.brand);
       for (const [col, v] of cols) q = v == null || v === '' ? q.is(col, null) : q.eq(col, v as string);
-      const { data: found } = await q.order('updated_at', { ascending: false }).limit(1);
-      const existing = found?.[0] ?? null;
+      // The brand is part of a row's identity: a Tenda 8-port switch and a TP-Link 8-port switch are two products, not
+      // one row that keeps being overwritten (that is how three brands of one switch used to collapse into one).
+      // The spelling is compared loosely, so "tp_link", "TP-Link" and "TP Link" find the same row, and a row that has
+      // no brand yet is taken when it is the only candidate: an import never adds a second copy of one product.
+      const { data: found } = await q.order('updated_at', { ascending: false }).limit(50);
+      const candidates = (found ?? []) as DevicePrice[];
+      const wantBrand = brandKey(price.brand);
+      const sameBrand = candidates.filter((r) => brandKey(r.brand) === wantBrand);
+      const unbranded = candidates.filter((r) => !brandKey(r.brand));
+      const existing = sameBrand[0]
+        ?? (wantBrand ? (unbranded.length === 1 ? unbranded[0] : null) : (candidates.length === 1 ? candidates[0] : null));
 
       existingPrice = existing;
     }
