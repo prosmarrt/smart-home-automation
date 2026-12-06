@@ -101,6 +101,10 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
       // mesh systems: one row per model, they all appear in the Mesh dropdown
       { Category: 'TP-Link Deco Mesh 2-Pack', Protocol: 'lan', Gang: '', Type: '', 'Unit Price': 5200.0, Brand: 'TP-Link' },
       { Category: 'TP-Link Deco Mesh 3-Pack', Protocol: 'lan', Gang: '', Type: '', 'Unit Price': 7400.0, Brand: 'TP-Link' },
+      // access points: one row per model, they all appear in the Access Point dropdown of the Networking tab
+      { Category: 'Tenda AP i24', Protocol: 'lan', Gang: '', Type: '', 'Unit Price': 1800.0, Brand: 'Tenda', Section: 'networking' },
+      { Category: 'TP-Link EAP245', Protocol: 'lan', Gang: '', Type: '', 'Unit Price': 2400.0, Brand: 'TP-Link', Section: 'networking' },
+      { Category: 'Cisco AIR-CAP3702I', Protocol: 'lan', Gang: '', Type: '', 'Unit Price': 3100.0, Brand: 'Cisco', Section: 'networking' },
       // hubs: Type = wired or wireless
       { Category: 'Zigbee Hub', Protocol: 'zigbee', Gang: '', Type: 'wired', 'Unit Price': 1500.0 },
       { Category: 'Zigbee Hub', Protocol: 'zigbee', Gang: '', Type: 'wireless', 'Unit Price': 1300.0 },
@@ -229,6 +233,10 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
           mapped.gang ? `${mapped.gang} gang` : '',
           mapped.intercom_type,
         ].filter(Boolean).join(' / ');
+        if (!cur && mapped.category === 'access_point' && mapped.device_name && !announced.has(norm(mapped.device_name))) {
+          announced.add(norm(mapped.device_name));
+          notes.push(`"${mapped.device_name}" is a new access point: it will appear in the Access Point dropdown of the Networking tab.`);
+        }
         if (mapped.isNew && mapped.device_name && !announced.has(norm(mapped.device_name))) {
           announced.add(norm(mapped.device_name));
           const sec = mapped.section;
@@ -414,6 +422,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
               <li><strong>Type</strong>: the device type / variant for ANY product, not only intercom (lan, wireless, flat, concave, wall_mount, ceiling_mount, doorbell ...) - optional</li>
               <li><strong>Unit Price</strong>: Price in EGP</li>
               <li><strong>Brand</strong> (optional): the brand of a camera, mesh system or any product. The same camera from two brands is two rows.</li>
+              <li><strong>Access points</strong>: write the model in Category ("Tenda AP i24", "TP-Link EAP245", "Cisco AIR-CAP3702I"), the brand in Brand and the price in Unit Price (Section = networking). Every model becomes its own row in the Access Point dropdown. A row that says only "Access Point" is the generic access point price.</li>
               <li><strong>Section</strong> (optional, new products only): the quotation tab where the product appears - switches, shading, smart-plugs, ir-remotes, sensors, valves, intercom, smart-lock, cctv-security, central-control, alexa-devices, central-control-screens, hubs, networking (cables go here too) or custom. Empty = custom. A product with Section = switches is offered in the Switch Type dropdown of the Switches tab.</li>
             </ul>
             <p className="text-sm mt-2">Download the template to see the exact format.</p>

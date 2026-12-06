@@ -56,7 +56,28 @@ const NAME_BRANDS: Array<[RegExp, string]> = [
   [/(^|_)moes(_|$)/, 'Moes'],
   [/(^|_)hazer(_|$)/, 'Hazer'],
 ];
+/** Network brands a sheet may write inside an access point name ("Cisco AIR-CAP3702", "Ubiquiti UniFi"). */
+const AP_NAME_BRANDS: Array<[RegExp, string]> = [
+  [/(^|_)cisco(_|$)|(^|_)(air_?cap|aironet)/, 'Cisco'],
+  [/(^|_)(d_link|dlink)(_|$)/, 'D-Link'],
+  [/(^|_)(ubiquiti|unifi)(_|$)/, 'Ubiquiti'],
+  [/(^|_)mikrotik(_|$)/, 'MikroTik'],
+  [/(^|_)ruijie(_|$)/, 'Ruijie'],
+  [/(^|_)aruba(_|$)/, 'Aruba'],
+  [/(^|_)engenius(_|$)/, 'Engenius'],
+];
 const brandFromName = (n: string) => NAME_BRANDS.find(([re]) => re.test(n))?.[1];
+const apBrandFromName = (n: string) => brandFromName(n) ?? AP_NAME_BRANDS.find(([re]) => re.test(n))?.[1];
+
+/**
+ * A product name that reads as an access point: "Access Point", "Tenda AP i24", "TP-Link EAP245",
+ * "Cisco AIR-CAP3702I", "UniFi UAP-AC-Lite". Only the name decides; the Section column is not needed.
+ */
+const ACCESS_POINT_NAME = /(^|_)(access_?points?|ap|wap|uap|eap)(_|$|\d)|(^|_)(air_?cap|aironet|cap)\d/;
+/** The bare product with no model in it: "Access Point", "AP", "Access Point LAN". This is the generic row. */
+const GENERIC_ACCESS_POINT = /^(access_?points?|ap|wap|uap)(_?(lan|wired|wifi|wireless|poe))?$/;
+/** A word of another network product: a row that has one of them is never an access point. */
+const NOT_AN_ACCESS_POINT = /bracket|cable|switch|camera|mesh|deco|sensor|hub|valve|lock|panel|router/;
 
 /** "8ch" / "8" / "8_port" / "nvr_8port" -> "8ch". An NVR is told apart by its channel count. */
 export function nvrChannelOf(p: {
@@ -308,6 +329,18 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
     }
     rec.brand = brandFromName(name) ?? 'TP-Link';
     protocol = protocol ?? 'lan';
+  } else if (ACCESS_POINT_NAME.test(name) && !NOT_AN_ACCESS_POINT.test(name)) {
+    // Access points work like network switches and mesh systems: every model in the price list is its own row, and the
+    // Access Point dropdown of the Networking tab lists them. "Access Point" on its own is the generic row
+    // (category access_point, no model, priced access_point + lan), which is what the app already used.
+    rec.category = 'access_point';
+    rec.brand = apBrandFromName(name);
+    protocol = protocol ?? 'lan';
+    if (!GENERIC_ACCESS_POINT.test(name)) {
+      // the model is shown exactly as it is written in the sheet ("Tenda AP i24", "TP-Link EAP245", "Cisco AIR-CAP3702I")
+      rec.device_name = String(rawName).replace(/\s+/g, ' ').trim();
+      variant = name; // the model is the identity of the row, not the Type column
+    }
   } else if (/(^|_)(camera|cctv|cam)(_|$)|^(?:bullet|dome|ptz|turret)_/.test(name)) {
     // any camera (wired or Wi-Fi); resolution / indoor / outdoor are read from the name or the Type column below
     rec.category = protocol === 'wifi' ? 'wifi_camera' : 'camera';
@@ -327,8 +360,6 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
     variant = variant ?? (name === 'intercom_doorbell' ? 'doorbell' : name === 'intercom_indoor_station' ? 'indoor_station' : 'intercom_kit');
   } else if (name.startsWith('alexa_echo')) {
     rec.category = 'voice_assistant'; variant = variant ?? (name.includes('spot') ? 'echo_spot' : 'echo_dot'); rec.device_name = name.includes('spot') ? 'Alexa Echo Spot' : 'Alexa Echo Dot (5th Gen)';
-  } else if (name === 'tenda_ap_i24_ceiling') {
-    rec.category = 'access_point'; rec.brand = 'Tenda'; rec.model = 'i24 Ceiling'; protocol = protocol ?? 'lan';
   } else if (name === 'smart_dimmer') {
     rec.category = 'custom_device'; rec.device_name = 'Smart Dimmer'; variant = 'smart_dimmer';
   } else if (name === '5_volt_adaptor') {
@@ -396,20 +427,37 @@ export function typeOf(p: { category?: unknown; device_name?: unknown; intercom_
   return t.startsWith(`${n}_`) ? t.slice(n.length + 1) : t;
 }
 
+/**
+ * The model of an access point, from its name: the brand word and the words "Access Point" / "AP" are dropped, so
+ * "Tenda AP i24", "Tenda i24" and a row saved earlier with the model "i24" are the same product.
+ * Empty for the generic row ("Access Point" with no model).
+ */
+export function accessPointKey(p: { brand?: unknown; device_name?: unknown; model?: unknown }): string {
+  const name = slug(p.device_name) || slug(p.model);
+  if (!name) return '';
+  const brandWords = new Set(slug(p.brand).split('_').filter(Boolean));
+  const words = name.split('_').filter((w) => w && !brandWords.has(w));
+  const model = words.filter((w) => !['ap', 'access', 'point', 'points', 'accesspoint', 'wireless'].includes(w));
+  return model.join('_') || words.join('_') || name;
+}
+
 /** Two price rows with the same key are the same product configuration = duplicates. Case-insensitive. */
 export function dedupeKey(p: Record<string, unknown>): string {
   const custom = p.category === 'custom_device';
   // An NVR is told apart by its channel count, wherever the sheet put it (nvr_channels, or the Type "8_port"), and
   // its protocol is always wired / lan: "lan" and "wired" are the same row.
   const nvr = p.category === 'nvr' ? (nvrChannelOf(p) ?? '') : null;
+  // An access point is told apart by its model (see accessPointKey), never by the Type column: the generic row with
+  // no model keeps the key it always had, so re-importing the sheet updates it instead of adding a second one.
+  const ap = p.category === 'access_point';
   return [
     p.category,
     custom ? slug(p.device_name) || lc(p.device_name) : '',
     nvr === null ? p.protocol : 'wired',
     nvr === null ? p.gang : '',
-    nvr === null ? typeOf(p as { category?: unknown; device_name?: unknown; intercom_type?: unknown }) : '',
+    ap ? '' : nvr === null ? typeOf(p as { category?: unknown; device_name?: unknown; intercom_type?: unknown }) : '',
     // cameras, mesh systems and hubs are told apart by brand and model, not only by their configuration columns
-    ['camera', 'wifi_camera', 'mesh_wifi', 'zigbee_hub', 'matter_hub', 'network_switch'].includes(String(p.category)) ? `${slug(p.brand)}|${slug(p.device_name)}` : '',
+    ap ? accessPointKey(p) : ['camera', 'wifi_camera', 'mesh_wifi', 'zigbee_hub', 'matter_hub', 'network_switch'].includes(String(p.category)) ? `${slug(p.brand)}|${slug(p.device_name)}` : '',
     p.camera_resolution, p.camera_type, nvr === null ? p.nvr_channels : nvr, p.hdd_capacity, p.switch_ports, p.switch_type,
   ].map(lc).join('|');
 }

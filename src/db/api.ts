@@ -351,9 +351,13 @@ export const devicePricesApi = {
       // custom devices share one category: the name tells them apart (else a new custom device overwrote another one).
       // Cameras, mesh systems and hubs are told apart the same way: two brands (or two packs) of the same
       // configuration are two products, not one row that keeps being overwritten.
-      const toldApartByName = ['custom_device', 'camera', 'wifi_camera', 'mesh_wifi', 'zigbee_hub', 'matter_hub'].includes(String(price.category));
+      // an access point with a model is told apart by its model as well (the generic access point row has none)
+      const toldApartByName = ['custom_device', 'camera', 'wifi_camera', 'mesh_wifi', 'zigbee_hub', 'matter_hub'].includes(String(price.category))
+        || (price.category === 'access_point' && !!price.device_name);
       if (toldApartByName && price.device_name) q = q.eq('device_name', price.device_name);
-      if (toldApartByName && price.brand) q = q.eq('brand', price.brand);
+      // the brand of an access point comes with its model (a sheet may leave the Brand column out on one import),
+      // so the model alone names the row and a missing brand never adds a second one
+      if (toldApartByName && price.brand && price.category !== 'access_point') q = q.eq('brand', price.brand);
       for (const [col, v] of cols) q = v == null || v === '' ? q.is(col, null) : q.eq(col, v as string);
       const { data: found } = await q.order('updated_at', { ascending: false }).limit(1);
       const existing = found?.[0] ?? null;

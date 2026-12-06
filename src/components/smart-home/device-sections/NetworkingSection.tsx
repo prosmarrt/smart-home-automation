@@ -20,6 +20,7 @@ interface NetworkingSectionProps {
 }
 
 const OTHER_BRAND = '__other__';
+const NO_AP_MODEL = '__no_model__'; // the generic access point row: no model, priced access_point + lan
 const BASE_BRANDS = ['TP-Link', 'Cisco', 'D-Link', 'Tenda', 'Mercusys', 'Ubiquiti', 'MikroTik', 'Ruijie', 'Hikvision'];
 
 export default function NetworkingSection({ rooms, devices, onDevicesChange, defaultProtocol = 'lan', isEditMode = false, refreshKey = 0 }: NetworkingSectionProps) {
@@ -34,6 +35,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
   const [meshPick, setMeshPick] = useState(''); // '' = nothing yet, 'custom' = my own brand and price, else a price-list row id
   const [priceRows, setPriceRows] = useState<DevicePrice[]>([]);
   const [accessPointModel, setAccessPointModel] = useState('');
+  const [apPick, setApPick] = useState<string>(NO_AP_MODEL); // NO_AP_MODEL = generic price, else a price-list row id
   const [switchPick, setSwitchPick] = useState(''); // '' = nothing yet, 'custom' = my own ports and price, else a price-list row id
   const [switchPorts, setSwitchPorts] = useState('8');
   const { toast } = useToast();
@@ -80,6 +82,43 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
     return brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${name}` : name;
   };
   const pickedMesh = meshOptions.find((r) => r.id === meshPick);
+
+  // every access point in the price list that has a model is offered, with its model, brand and price.
+  // The row with no model is the generic access point price, which the device type already used.
+  const apModelOf = (r: DevicePrice) => {
+    const name = String(r.device_name ?? r.model ?? '').trim();
+    const brand = String(r.brand ?? '').trim();
+    if (brand && name.toLowerCase().startsWith(brand.toLowerCase())) {
+      const rest = name.slice(brand.length).replace(/^[\s/,-]+/, '').trim();
+      if (rest) return rest; // "Tenda AP i24" with brand Tenda is the model "AP i24"
+    }
+    return name;
+  };
+  const apLabel = (r: DevicePrice) => {
+    const name = String(r.device_name ?? r.model ?? '').trim() || 'Access Point';
+    const brand = String(r.brand ?? '').trim();
+    return brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${name}` : name;
+  };
+  const apOptions = priceRows
+    .filter((r) => r.category === 'access_point' && Number(r.unit_price) > 0 && apModelOf(r))
+    .sort((a, b) => apLabel(a).localeCompare(apLabel(b)));
+  const pickedAp = apOptions.find((r) => r.id === apPick);
+  // the generic access point row (no model): the price the Access Point device type always used
+  const genericApPrice = (() => {
+    const rows = priceRows.filter((r) =>
+      r.category === 'access_point' && !apModelOf(r) && Number(r.unit_price) > 0 && (!r.protocol || r.protocol === 'lan'));
+    const newest = [...rows].sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? '')))[0];
+    return newest ? Number(newest.unit_price) : 0;
+  })();
+  const pickAccessPoint = (id: string) => {
+    setApPick(id);
+    if (id === NO_AP_MODEL) { setUnitPrice(genericApPrice); return; }
+    const r = apOptions.find((x) => x.id === id);
+    if (!r) return;
+    setUnitPrice(Number(r.unit_price));
+    setAccessPointModel(apModelOf(r));
+    presetBrand(r.brand);
+  };
 
   // brands: the fixed network brands plus every brand found on a network row of the price list
   const brandOptions = (() => {
@@ -130,7 +169,16 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
   useEffect(() => {
     setMeshPick('');
     setSwitchPick('');
+    setApPick(NO_AP_MODEL);
+    setAccessPointModel('');
   }, [deviceType]);
+
+  // the generic access point price is the row with no model, not the newest access point row (which may be a model)
+  useEffect(() => {
+    if (deviceType !== 'access_point' || apPick !== NO_AP_MODEL) return;
+    if (!priceRows.some((r) => r.category === 'access_point')) return; // the price list has not loaded yet
+    setUnitPrice(genericApPrice);
+  }, [deviceType, apPick, genericApPrice, priceRows]);
 
   const loadPrice = async () => {
     if (deviceType === 'mesh_wifi' || deviceType === 'network_switch') return; // priced by the mesh picked from the price list, or typed by hand
@@ -182,9 +230,11 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
       
       // Prepare brand and model based on device type
       const meshName = pickedMesh ? (pickedMesh.device_name || pickedMesh.model || meshLabel(pickedMesh)) : meshModel.trim();
-      const pickedRow = deviceType === 'mesh_wifi' ? pickedMesh : deviceType === 'network_switch' ? pickedSwitch : undefined;
+      const pickedRow = deviceType === 'mesh_wifi' ? pickedMesh : deviceType === 'network_switch' ? pickedSwitch : deviceType === 'access_point' ? pickedAp : undefined;
       const brand = (chosenBrand || (pickedRow ? String(pickedRow.brand ?? '').trim() : '')) || undefined;
       const model = deviceType === 'access_point' ? accessPointModel : undefined;
+      // the type of the picked row travels with the device, so a price refresh finds that model's row and not another one
+      const rowType = pickedRow?.intercom_type ? (pickedRow.intercom_type as IntercomType) : undefined;
       
       if (isEditMode) {
         const newDevice: Device = {
@@ -198,7 +248,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
         unit_price: unitPrice,
         vat_rate: 0,
         mesh_model: deviceType === 'mesh_wifi' ? meshName : undefined,
-        intercom_type: (deviceType === 'mesh_wifi' && pickedMesh?.intercom_type ? pickedMesh.intercom_type : undefined) as IntercomType | undefined,
+        intercom_type: rowType,
         brand: brand || undefined,
         model: model || undefined,
         port_count: swPorts,
@@ -217,7 +267,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
         unit_price: unitPrice,
         vat_rate: 0,
         mesh_model: deviceType === 'mesh_wifi' ? meshName : undefined,
-        intercom_type: (deviceType === 'mesh_wifi' && pickedMesh?.intercom_type ? pickedMesh.intercom_type : undefined) as IntercomType | undefined,
+        intercom_type: rowType,
         brand: brand || undefined,
         model: model || undefined,
         port_count: swPorts,
@@ -233,6 +283,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
       setBrandOther('');
       setMeshPick('');
       setSwitchPick('');
+      setApPick(NO_AP_MODEL);
       if (deviceType === 'mesh_wifi') setUnitPrice(0);
       setAccessPointModel('');
       
@@ -479,6 +530,20 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
 
             {deviceType === 'access_point' && (
               <>
+                <div className="space-y-2">
+                  <Label>Access Point (from price list)</Label>
+                  <Select value={apPick} onValueChange={pickAccessPoint}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="No model - generic access point price" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_AP_MODEL}>No model (generic access point price)</SelectItem>
+                      {apOptions.map((r) => (
+                        <SelectItem key={r.id} value={r.id}>{apLabel(r)} — EGP {Number(r.unit_price).toLocaleString()}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
                 <div className="space-y-2">
                   <Label>Model</Label>
                   <Input
