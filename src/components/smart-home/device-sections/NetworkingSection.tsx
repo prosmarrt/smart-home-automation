@@ -388,8 +388,8 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
 
   const handleQuickAddDevice = async () => {
     try {
-      // Get default price for access point with current protocol
-      const defaultPrice = await devicePricesApi.getPrice('access_point', protocol);
+      // the generic access point price (the row with no model), falling back to the price list lookup
+      const defaultPrice = genericApPrice || await devicePricesApi.getPrice('access_point', protocol);
 
       if (isEditMode) {
         const newDevice: Device = {
