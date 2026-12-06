@@ -120,14 +120,24 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
     presetBrand(r.brand);
   };
 
-  // brands: the fixed network brands plus every brand found on a network row of the price list
+  // brands come from the price list: the brands of the rows of the product being added (access point, switch or mesh).
+  // The fixed list is only a fallback when the price list has no row with a brand for this product.
+  const rowBrandOf = (r: DevicePrice) => {
+    const b = String(r.brand ?? '').trim();
+    if (b) return b;
+    const text = `${r.device_name ?? ''} ${r.model ?? ''}`.toLowerCase();
+    return BASE_BRANDS.find((x) => text.includes(x.toLowerCase())) ?? '';
+  };
+  const typeRows: DevicePrice[] =
+    deviceType === 'access_point' ? priceRows.filter((r) => r.category === 'access_point' && Number(r.unit_price) > 0 && apModelOf(r))
+    : deviceType === 'network_switch' ? priceRows.filter((r) => r.category === 'network_switch' && Number(r.unit_price) > 0)
+    : deviceType === 'mesh_wifi' ? priceRows.filter((r) => isMeshRow(r) && Number(r.unit_price) > 0)
+    : priceRows.filter((r) => ['network_switch', 'access_point', 'mesh_wifi', 'networking'].includes(r.category));
   const brandOptions = (() => {
     const seen = new Map<string, string>();
-    BASE_BRANDS.forEach((b) => seen.set(b.toLowerCase(), b));
-    priceRows
-      .filter((r) => ['network_switch', 'access_point', 'mesh_wifi', 'networking'].includes(r.category))
-      .forEach((r) => { const b = String(r.brand ?? '').trim(); if (b && !seen.has(b.toLowerCase())) seen.set(b.toLowerCase(), b); });
-    return Array.from(seen.values());
+    typeRows.forEach((r) => { const b = rowBrandOf(r); if (b && !seen.has(b.toLowerCase())) seen.set(b.toLowerCase(), b); });
+    if (seen.size === 0) BASE_BRANDS.forEach((b) => seen.set(b.toLowerCase(), b));
+    return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
   })();
   const chosenBrand = brandSel === OTHER_BRAND ? brandOther.trim() : brandSel;
   // picking a price-list row preselects its brand; the user can still change it
@@ -138,9 +148,11 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
     if (hit) { setBrandSel(hit); setBrandOther(''); } else { setBrandSel(OTHER_BRAND); setBrandOther(b); }
   };
 
+  // cascade: once a brand is chosen, the model dropdowns list only that brand's rows
+  const brandMatches = (r: DevicePrice) => !chosenBrand || rowBrandOf(r).toLowerCase() === chosenBrand.toLowerCase();
   // every network switch in the price list is offered, with its port count, brand and price
   const switchOptions = priceRows
-    .filter((r) => r.category === 'network_switch' && Number(r.unit_price) > 0)
+    .filter((r) => r.category === 'network_switch' && Number(r.unit_price) > 0 && brandMatches(r))
     .sort((a, b) => (Number(a.switch_ports) || 0) - (Number(b.switch_ports) || 0) || Number(a.unit_price) - Number(b.unit_price));
   const switchLabel = (r: DevicePrice) =>
     [r.switch_ports ? `${r.switch_ports}-Port` : '', r.switch_type === 'poe' ? 'PoE' : '', String(r.brand ?? '').trim(), 'Network Switch']
@@ -511,7 +523,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
             {(
               <div className="space-y-2">
                 <Label>Brand</Label>
-                <Select value={brandSel} onValueChange={setBrandSel}>
+                <Select value={brandSel} onValueChange={(v) => { setBrandSel(v); setSwitchPick((p) => (p === 'custom' ? p : '')); setMeshPick((p) => (p === 'custom' ? p : '')); if (apPick !== NO_AP_MODEL) { setApPick(NO_AP_MODEL); setAccessPointModel(''); } }}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select brand" />
                   </SelectTrigger>
@@ -538,7 +550,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NO_AP_MODEL}>No model (generic access point price)</SelectItem>
-                      {apOptions.map((r) => (
+                      {apOptions.filter(brandMatches).map((r) => (
                         <SelectItem key={r.id} value={r.id}>{apLabel(r)} — EGP {Number(r.unit_price).toLocaleString()}</SelectItem>
                       ))}
                     </SelectContent>
@@ -560,10 +572,10 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
                 <Label>Mesh System (from price list)</Label>
                 <Select value={meshPick} onValueChange={pickMesh}>
                   <SelectTrigger>
-                    <SelectValue placeholder={meshOptions.length ? 'Select a mesh system...' : 'None in the price list - choose Custom'} />
+                    <SelectValue placeholder={meshOptions.filter(brandMatches).length ? 'Select a mesh system...' : 'None in the price list - choose Custom'} />
                   </SelectTrigger>
                   <SelectContent>
-                    {meshOptions.map((r) => (
+                    {meshOptions.filter(brandMatches).map((r) => (
                       <SelectItem key={r.id} value={r.id}>{meshLabel(r)} — EGP {Number(r.unit_price).toLocaleString()}</SelectItem>
                     ))}
                     <SelectItem value="custom">Custom (my own brand and price)</SelectItem>
@@ -577,7 +589,7 @@ export default function NetworkingSection({ rooms, devices, onDevicesChange, def
                 <Label>Network Switch (from price list)</Label>
                 <Select value={switchPick} onValueChange={pickSwitch}>
                   <SelectTrigger>
-                    <SelectValue placeholder={switchOptions.length ? 'Select ports / switch...' : 'None in the price list - choose Custom'} />
+                    <SelectValue placeholder={switchOptions.length ? (chosenBrand ? `Select a ${chosenBrand} switch...` : 'Select ports / switch...') : 'None in the price list - choose Custom'} />
                   </SelectTrigger>
                   <SelectContent>
                     {switchOptions.map((r) => (
