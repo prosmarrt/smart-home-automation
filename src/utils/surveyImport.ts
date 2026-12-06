@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { Device, DeviceCategory, DevicePrice, Protocol, Room, SwitchGang, IntercomType, CameraResolution, NVRChannels, HDDCapacity, NetworkSwitchType } from '@/types/types';
 import { findPrice, priceWithFallback } from '@/utils/priceResolver';
+import { findNvrPrice } from '@/utils/priceSheetMap';
 
 /**
  * Reader for the PROSMART_SURVEY v1 file exported by prosmart-field, and the conversion of that survey into a normal
@@ -182,9 +183,8 @@ export function roomLabel(r: SurveyRow): string {
 
 // ───────────────────────── pricing ─────────────────────────
 
-// Same multipliers the manual CCTV screen uses when the price list only has a base camera / NVR / switch price.
+// Same multipliers the manual CCTV screen uses when the price list only has a base camera price.
 const CAM_MULT: Record<string, number> = { '2mp': 1, '3mp': 1.2, '4mp': 1.5, '6mp': 2 };
-const NVR_MULT: Record<string, number> = { '4ch': 1, '8ch': 1.5, '16ch': 2 };
 const HDD_DEFAULT: Record<string, number> = { '1tb': 120, '2tb': 200, '4tb': 350 }; // same built-in prices as the manual CCTV screen
 
 export interface PricedSpec { price: number; how: 'list' | 'derived' | 'protocol-fallback' | 'builtin' | 'none' }
@@ -203,10 +203,8 @@ export function priceSpec(rows: DevicePrice[], s: DeviceSpec): PricedSpec {
     return done(base * (CAM_MULT[s.camera_resolution ?? '2mp'] ?? 1), 'derived');
   }
   if (s.category === 'nvr') {
-    const exact = findPrice(rows, { category: 'nvr', protocol: 'wired', nvr_channels: s.nvr_channels });
-    if (exact > 0) return done(exact, 'list');
-    const base = findPrice(rows, { category: 'nvr', protocol: 'wired', empty: ['nvr_channels'] });
-    return done(base * (NVR_MULT[s.nvr_channels ?? '4ch'] ?? 1), 'derived');
+    // the price list carries one price per channel count; nothing is multiplied
+    return done(findNvrPrice(rows, s.nvr_channels), 'list');
   }
   if (s.category === 'hdd') {
     const exact = findPrice(rows, { category: 'hdd', hdd_capacity: s.hdd_capacity });

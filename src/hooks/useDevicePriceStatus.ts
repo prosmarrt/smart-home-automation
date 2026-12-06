@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { devicePricesApi } from '@/db/api';
+import { findNvrPrice } from '@/utils/priceSheetMap';
 import type { Device } from '@/types/types';
 
 export type PriceStatus = 'current' | 'outdated' | 'not_in_db' | 'loading';
@@ -23,13 +24,17 @@ export function useDevicePriceStatus(devices: Device[]) {
     let cancelled = false;
 
     const load = async () => {
+      // NVRs are priced by channel count, which getPrice() does not take: match them from the whole list.
+      const allPrices = devices.some((d) => d.category === 'nvr') ? await devicePricesApi.getAll() : [];
       const entries = await Promise.all(
         devices.map(async (d) => {
-          const dbPrice = await devicePricesApi.getPrice(
-            d.category,
-            d.protocol ?? null,
-            d.gang ?? null
-          );
+          const dbPrice = d.category === 'nvr'
+            ? findNvrPrice(allPrices, d.nvr_channels)
+            : await devicePricesApi.getPrice(
+              d.category,
+              d.protocol ?? null,
+              d.gang ?? null
+            );
           const stored = d.unit_price ?? 0;
           let status: PriceStatus;
           if (dbPrice === 0) {

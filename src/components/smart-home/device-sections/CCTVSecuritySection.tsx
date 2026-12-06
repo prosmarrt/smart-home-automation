@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
 import type { Device, DevicePrice, Room, Protocol, CameraResolution, CameraType, HDDCapacity, MemoryCardCapacity, NVRChannels, WiFiCameraBrand } from '@/types/types';
-import { useOptionPrices } from '@/hooks/useOptionPrices';
+import { findNvrPrice } from '@/utils/priceSheetMap';
 
 interface CCTVSecuritySectionProps {
   rooms: Room[];
@@ -93,13 +93,6 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
   const [unitPrice, setUnitPrice] = useState(0);
   const { toast } = useToast();
 
-  // Preload prices for device-type dropdown hints
-  const { fmtFor: fmtDevice } = useOptionPrices([
-    { category: 'camera', protocol: 'wired' },
-    { category: 'wifi_camera', protocol: 'wifi' },
-    { category: 'nvr', protocol: 'wired' },
-  ], [refreshKey]);
-
   useEffect(() => {
     let live = true;
     devicePricesApi.getAll().then((all) => { if (live) setPriceRows(all); }).catch(() => { if (live) setPriceRows([]); });
@@ -107,6 +100,8 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
   }, [refreshKey]);
 
   const isCameraType = deviceType === 'camera' || deviceType === 'wifi_camera';
+  // an NVR is priced by its channel count, from the price list: no multiplier and no built-in number
+  const nvrPrice = findNvrPrice(priceRows, nvrChannels);
 
   // changing between wired camera / Wi-Fi camera / other types starts the pick over
   useEffect(() => {
@@ -185,7 +180,7 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
 
   useEffect(() => {
     loadPrice();
-  }, [deviceType, cameraResolution, nvrChannels, hddCapacity, memoryCardCapacity, wifiCameraBrand, refreshKey]);
+  }, [deviceType, cameraResolution, nvrChannels, hddCapacity, memoryCardCapacity, wifiCameraBrand, refreshKey, priceRows]);
 
   const loadPrice = async () => {
     let price = 0;
@@ -194,9 +189,8 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
     if (deviceType === 'camera' || deviceType === 'wifi_camera') return;
 
     if (deviceType === 'nvr') {
-      price = await devicePricesApi.getPrice('nvr', 'wired', undefined, undefined);
-      const channelMultiplier = nvrChannels === '4ch' ? 1 : nvrChannels === '8ch' ? 1.5 : 2;
-      price = (price || 300) * channelMultiplier;
+      // the price comes from the price list for this channel count; nothing is multiplied or made up
+      price = findNvrPrice(priceRows, nvrChannels);
     } else if (deviceType === 'hdd') {
       const hddOption = HDD_CAPACITIES.find(opt => opt.value === hddCapacity);
       price = hddOption?.price || 120;
@@ -222,6 +216,15 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
       toast({
         title: 'Choose a camera',
         description: 'Pick a camera from the price list, or choose Custom and enter it yourself.',
+        variant: 'destructive'
+      });
+      return;
+    }
+
+    if (deviceType === 'nvr' && unitPrice <= 0) {
+      toast({
+        title: 'No NVR price',
+        description: `The price list has no price for the ${nvrChannels} NVR. Add it to the price list, or type the price in Unit Price.`,
         variant: 'destructive'
       });
       return;
@@ -558,7 +561,7 @@ export default function CCTVSecuritySection({ rooms, devices, onDevicesChange, i
                 <SelectContent>
                   <SelectItem value="camera">Camera</SelectItem>
                   <SelectItem value="wifi_camera">WiFi Camera</SelectItem>
-                  <SelectItem value="nvr">{`NVR${fmtDevice('nvr', 'wired') ? ` — ${fmtDevice('nvr', 'wired')}` : ''}`}</SelectItem>
+                  <SelectItem value="nvr">{`NVR${nvrPrice > 0 ? ` — EGP ${nvrPrice.toLocaleString()}` : ''}`}</SelectItem>
                   <SelectItem value="hdd">HDD</SelectItem>
                   <SelectItem value="memory_card">Memory Card</SelectItem>
                   <SelectItem value="cctv_security">CCTV & Security (General)</SelectItem>

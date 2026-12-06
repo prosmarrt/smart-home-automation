@@ -3,6 +3,7 @@ import type { Room, Device, ClientInfo, DevicePrice, DeviceCategory, Protocol, S
 import { priceHistoryApi } from './priceHistoryApi';
 import { priceApprovalsApi } from './priceApprovalsApi';
 import { withRetry, isTransientError } from '@/utils/retry';
+import { findNvrPrice } from '@/utils/priceSheetMap';
 
 export { priceApprovalsApi };
 
@@ -1242,14 +1243,18 @@ export const quotationsApi = {
     if (!quotation) throw new Error('Quotation not found');
 
     // Get current device prices and update quotation devices
+    // NVRs are priced by their channel count, which getPrice() does not take: match them from the whole list instead.
+    const allPrices = quotation.devices_data.some((d) => d.category === 'nvr') ? await devicePricesApi.getAll() : [];
     const updatedDevices = await Promise.all(
       quotation.devices_data.map(async (device) => {
-        const currentPrice = await devicePricesApi.getPrice(
-          device.category,
-          device.protocol,
-          device.gang,
-          device.intercom_type
-        );
+        const currentPrice = device.category === 'nvr'
+          ? findNvrPrice(allPrices, device.nvr_channels)
+          : await devicePricesApi.getPrice(
+            device.category,
+            device.protocol,
+            device.gang,
+            device.intercom_type
+          );
         
         return {
           ...device,

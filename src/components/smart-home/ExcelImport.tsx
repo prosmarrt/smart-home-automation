@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast';
 import { devicePricesApi, quotationsApi } from '@/db/api';
 import * as XLSX from 'xlsx';
-import { mapPriceRow, dedupeKey, misfiledPatch, productLabel } from '@/utils/priceSheetMap';
+import { mapPriceRow, dedupeKey, misfiledPatch, nvrPatch, productLabel } from '@/utils/priceSheetMap';
 import type { DevicePrice, Quotation } from '@/types/types';
 
 interface ExcelImportProps {
@@ -161,7 +161,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
         [r.device_name || productLabel(String(r.category)), r.protocol, r.gang ? `${r.gang} gang` : '', r.intercom_type].filter(Boolean).join(' / ');
       const fix: Cleanup['fix'] = [];
       const effective = existing.map((r) => {
-        const patch = misfiledPatch(r as any);
+        const patch = misfiledPatch(r as any) ?? nvrPatch(r as any);
         if (!patch) return r;
         fix.push({ id: r.id, label: labelOf(r), patch });
         return { ...r, ...patch } as unknown as DevicePrice;
@@ -479,12 +479,12 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
                   <strong>Clean the price list</strong>
                   {cleanup.remove.length > 0 && <> - delete <strong>{cleanup.remove.length}</strong> duplicate row(s) (the newest row of each product stays)</>}
                   {cleanup.remove.length > 0 && cleanup.fix.length > 0 && ','}
-                  {cleanup.fix.length > 0 && <> move <strong>{cleanup.fix.length}</strong> misfiled row(s) to the right product</>}
+                  {cleanup.fix.length > 0 && <> fix <strong>{cleanup.fix.length}</strong> row(s) saved with the wrong product or columns</>}
                 </span>
               </label>
               <div className="max-h-28 overflow-y-auto text-xs text-muted-foreground space-y-0.5">
                 {cleanup.remove.map((d) => (<p key={d.id}>Delete duplicate: {d.label}</p>))}
-                {cleanup.fix.map((f) => (<p key={f.id}>Fix: {f.label} → {productLabel(String(f.patch.category))}{f.patch.gang ? ` / ${f.patch.gang} gang` : ''}</p>))}
+                {cleanup.fix.map((f) => (<p key={f.id}>Fix: {f.label} → {productLabel(String(f.patch.category))}{f.patch.gang ? ` / ${f.patch.gang} gang` : ''}{f.patch.nvr_channels ? ` / ${String(f.patch.nvr_channels).toUpperCase()}` : ''}</p>))}
               </div>
             </div>
           )}

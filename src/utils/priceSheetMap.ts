@@ -58,6 +58,45 @@ const NAME_BRANDS: Array<[RegExp, string]> = [
 ];
 const brandFromName = (n: string) => NAME_BRANDS.find(([re]) => re.test(n))?.[1];
 
+/** "8ch" / "8" / "8_port" / "nvr_8port" -> "8ch". An NVR is told apart by its channel count. */
+export function nvrChannelOf(p: {
+  nvr_channels?: unknown; intercom_type?: unknown; device_name?: unknown; switch_ports?: unknown;
+}): string | null {
+  const from = (v: unknown): string | null => {
+    const t = slug(v);
+    if (!t) return null;
+    const m = t.match(/(\d+)_?(?:ch|chs|channel|channels|port|ports)(?:_|$)/) ?? t.match(/^(\d+)$/);
+    return m ? `${m[1]}ch` : null;
+  };
+  for (const v of [p.nvr_channels, p.intercom_type, p.device_name, p.switch_ports]) {
+    const ch = from(v);
+    if (ch) return ch;
+  }
+  return null;
+}
+
+/**
+ * A row imported from a sheet that writes the ports in the Type column ("8_port") and the sheet's "lan" protocol:
+ * the app asks an NVR for its channel count and for "wired". Returns the columns to fix, or null when the row is
+ * already in that shape.
+ */
+export function nvrPatch(r: {
+  category: string; protocol?: string | null; nvr_channels?: string | null; gang?: string | null;
+  intercom_type?: string | null; device_name?: string | null; switch_ports?: string | null;
+}): Record<string, string | null> | null {
+  if (r.category !== 'nvr') return null;
+  const channels = nvrChannelOf(r);
+  const typeIsChannels = channels !== null && !!r.intercom_type && nvrChannelOf({ intercom_type: r.intercom_type }) === channels;
+  const gangIsChannels = channels !== null && !!r.gang && nvrChannelOf({ intercom_type: r.gang }) === channels;
+  if (r.protocol === 'wired' && (r.nvr_channels ?? null) === channels && !typeIsChannels && !gangIsChannels) return null;
+  return {
+    protocol: 'wired',
+    nvr_channels: channels,
+    ...(typeIsChannels ? { intercom_type: null } : {}),
+    ...(gangIsChannels ? { gang: null } : {}),
+  };
+}
+
 // Product name in the app → internal category key (the labels of "Mini/Touch Light/Shutter Switch" are crossed in the app)
 const SIMPLE: Record<string, string> = {
   smart_curtain_motor: 'curtain_motor',
@@ -202,8 +241,20 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
     makeNew();
   } else if ((m = name.match(/^bullet_camera_(\d)mp$/))) {
     rec.category = 'camera'; rec.camera_resolution = `${m[1]}mp`; rec.device_name = `Bullet Camera ${m[1]}MP`; protocol = 'wired';
-  } else if ((m = name.match(/^(?:network_video_recorder|nvr)_(\d+)(?:port|ch)?$/))) {
-    rec.category = 'nvr'; rec.nvr_channels = `${m[1]}ch`; protocol = 'wired';
+  } else if (/^(?:network_video_recorder|nvr)(?:_?\d+_?(?:port|ports|ch|channel|channels)?)?$/.test(name)) {
+    // An NVR is told apart by its channel count. It can be in the name ("NVR_8port") or in the Type / Gang /
+    // Protocol column ("8_port", "16", "8 channels"), which is how the sheet writes it.
+    rec.category = 'nvr';
+    const fromName = name.match(/^(?:network_video_recorder|nvr)_?(\d+)/)?.[1];
+    const fromCol = [variant, protocol, gang].map((x) => (x ? nvrChannelOf({ intercom_type: x }) : null)).find(Boolean) ?? null;
+    const channels = fromName ? `${fromName}ch` : fromCol;
+    if (channels) rec.nvr_channels = channels;
+    // the channel count is the product, not a variant: never keep it as the Type or the Gang
+    if (fromCol && !fromName) {
+      if (variant && nvrChannelOf({ intercom_type: variant }) === fromCol) variant = undefined;
+      if (gang && nvrChannelOf({ intercom_type: gang }) === fromCol) gang = undefined;
+    }
+    protocol = 'wired'; // an NVR is a wired (LAN) device, and "wired" is what the app asks for
   } else if (
     !/(light|touch|mini|shutter|curtain|dimmer)/.test(name) &&
     (/(^|_)(network|poe|ethernet|gigabit|lan)_switch(_|$)/.test(name) || /^switch_/.test(name) || /^switch$/.test(name) || /(^|_)\d+_?port(s)?(_|$)/.test(name) && /switch/.test(name))
@@ -348,14 +399,45 @@ export function typeOf(p: { category?: unknown; device_name?: unknown; intercom_
 /** Two price rows with the same key are the same product configuration = duplicates. Case-insensitive. */
 export function dedupeKey(p: Record<string, unknown>): string {
   const custom = p.category === 'custom_device';
+  // An NVR is told apart by its channel count, wherever the sheet put it (nvr_channels, or the Type "8_port"), and
+  // its protocol is always wired / lan: "lan" and "wired" are the same row.
+  const nvr = p.category === 'nvr' ? (nvrChannelOf(p) ?? '') : null;
   return [
     p.category,
     custom ? slug(p.device_name) || lc(p.device_name) : '',
-    p.protocol, p.gang, typeOf(p as { category?: unknown; device_name?: unknown; intercom_type?: unknown }),
+    nvr === null ? p.protocol : 'wired',
+    nvr === null ? p.gang : '',
+    nvr === null ? typeOf(p as { category?: unknown; device_name?: unknown; intercom_type?: unknown }) : '',
     // cameras, mesh systems and hubs are told apart by brand and model, not only by their configuration columns
     ['camera', 'wifi_camera', 'mesh_wifi', 'zigbee_hub', 'matter_hub', 'network_switch'].includes(String(p.category)) ? `${slug(p.brand)}|${slug(p.device_name)}` : '',
-    p.camera_resolution, p.camera_type, p.nvr_channels, p.hdd_capacity, p.switch_ports, p.switch_type,
+    p.camera_resolution, p.camera_type, nvr === null ? p.nvr_channels : nvr, p.hdd_capacity, p.switch_ports, p.switch_type,
   ].map(lc).join('|');
+}
+
+/**
+ * The price of one NVR from the price list, by channel count.
+ *
+ * The channel count may be in nvr_channels ("8ch") or, in rows imported before this fix, in the Type column
+ * ("8_port"); the protocol may be "lan" (the sheet) or "wired" (the app) - it is the same device either way.
+ * A row with no channel count at all prices every NVR and is used when the channel is missing. Returns 0 when the
+ * price list has no NVR price: no number is invented here.
+ */
+export function findNvrPrice(
+  rows: Array<{
+    category?: string; nvr_channels?: unknown; intercom_type?: unknown; device_name?: unknown;
+    switch_ports?: unknown; unit_price?: unknown; updated_at?: unknown;
+  }>,
+  channels?: string | null,
+): number {
+  const nvrs = rows.filter((r) => r.category === 'nvr' && Number(r.unit_price) > 0);
+  if (!nvrs.length) return 0;
+  const newest = (list: typeof nvrs) =>
+    [...list].sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? '')))[0];
+  const want = channels ? nvrChannelOf({ nvr_channels: channels }) : null;
+  const exact = want ? nvrs.filter((r) => nvrChannelOf(r) === want) : [];
+  if (exact.length) return Number(newest(exact).unit_price);
+  const base = nvrs.filter((r) => nvrChannelOf(r) === null);
+  return base.length ? Number(newest(base).unit_price) : 0;
 }
 
 /**
