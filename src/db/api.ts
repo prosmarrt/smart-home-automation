@@ -343,7 +343,28 @@ export const devicePricesApi = {
     const flagQuotations = options.flagQuotations !== false;
     // Check if price already exists to determine if this is an update
     let existingPrice: DevicePrice | null = null;
-    
+
+    // The columns that tell two price rows apart, and the products whose name is part of that (see below). Both
+    // lookups use them: the one that finds the row to update, and the one that finds it after the database refuses
+    // a second row for the same configuration.
+    const configCols: Array<[string, unknown]> = [
+      ['protocol', price.protocol], ['gang', price.gang], ['camera_resolution', price.camera_resolution],
+      ['camera_type', price.camera_type], ['nvr_channels', price.nvr_channels], ['hdd_capacity', price.hdd_capacity],
+      ['intercom_type', price.intercom_type], ['switch_type', price.switch_type], ['switch_ports', price.switch_ports],
+    ];
+    // custom devices share one category: the name tells them apart (else a new custom device overwrote another one).
+    // Cameras, mesh systems and hubs are told apart the same way: two brands (or two packs) of the same
+    // configuration are two products, not one row that keeps being overwritten.
+    // an access point with a model is told apart by its model as well (the generic access point row has none)
+    const toldApartByName = ['custom_device', 'camera', 'wifi_camera', 'mesh_wifi', 'zigbee_hub', 'matter_hub'].includes(String(price.category))
+      || (price.category === 'access_point' && !!price.device_name);
+    const configQuery = () => {
+      let q = supabase.from('device_prices').select('*').eq('category', price.category);
+      if (toldApartByName && price.device_name) q = q.eq('device_name', price.device_name);
+      for (const [col, v] of configCols) q = v == null || v === '' ? q.is(col, null) : q.eq(col, v as string);
+      return q;
+    };
+
     if (price.id) {
       const { data: existing } = await supabase
         .from('device_prices')
@@ -354,20 +375,7 @@ export const devicePricesApi = {
     } else {
       // .eq(col, null) never matches NULL in PostgREST (it needs .is), so the old lookup never found the existing row
       // and every Excel upload inserted a duplicate. Match NULLs explicitly and update the newest matching row.
-      const cols: Array<[string, unknown]> = [
-        ['protocol', price.protocol], ['gang', price.gang], ['camera_resolution', price.camera_resolution],
-        ['camera_type', price.camera_type], ['nvr_channels', price.nvr_channels], ['hdd_capacity', price.hdd_capacity],
-        ['intercom_type', price.intercom_type], ['switch_type', price.switch_type], ['switch_ports', price.switch_ports],
-      ];
-      let q = supabase.from('device_prices').select('*').eq('category', price.category);
-      // custom devices share one category: the name tells them apart (else a new custom device overwrote another one).
-      // Cameras, mesh systems and hubs are told apart the same way: two brands (or two packs) of the same
-      // configuration are two products, not one row that keeps being overwritten.
-      // an access point with a model is told apart by its model as well (the generic access point row has none)
-      const toldApartByName = ['custom_device', 'camera', 'wifi_camera', 'mesh_wifi', 'zigbee_hub', 'matter_hub'].includes(String(price.category))
-        || (price.category === 'access_point' && !!price.device_name);
-      if (toldApartByName && price.device_name) q = q.eq('device_name', price.device_name);
-      for (const [col, v] of cols) q = v == null || v === '' ? q.is(col, null) : q.eq(col, v as string);
+      const q = configQuery();
       // The brand is part of a row's identity: a Tenda 8-port switch and a TP-Link 8-port switch are two products, not
       // one row that keeps being overwritten (that is how three brands of one switch used to collapse into one).
       // The spelling is compared loosely, so "tp_link", "TP-Link" and "TP Link" find the same row, and a row that has
@@ -419,6 +427,29 @@ export const devicePricesApi = {
         .single();
       data = result.data;
       error = result.error;
+
+      // A database that still carries the old unique constraint (migration 00074 not applied) refuses a second row
+      // for the same configuration, whatever its brand - and a price list that collapsed two products into one row
+      // has exactly those rows. That row is the product he already has, so update it in place instead of failing the
+      // import: the sheet then lands on any database, and the collapsed rows are repaired rather than duplicated.
+      // Any other error is left alone and still reaches him.
+      if (error && (error as any).code === '23505') {
+        const { data: clashRows } = await configQuery().order('updated_at', { ascending: false }).limit(1);
+        const clash = (clashRows ?? [])[0] as DevicePrice | undefined;
+        if (clash) {
+          const { id: _noId, ...updatePrice } = price as any;
+          const retry = await supabase
+            .from('device_prices')
+            .update(updatePrice)
+            .eq('id', clash.id)
+            .select()
+            .single();
+          data = retry.data;
+          error = retry.error;
+          // the row existed after all: its price change belongs in the price history as an update
+          if (!error) existingPrice = clash;
+        }
+      }
     }
 
     if (error) throw error;
