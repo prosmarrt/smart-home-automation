@@ -141,7 +141,7 @@ export default function HomePage() {
     }
   }, [rooms, devices, loading]);
 
-  // Auto-save every 2 minutes
+  // Auto-save every minute while there are unsaved changes
   useEffect(() => {
     if (!editQuotationId || !hasUnsavedChanges || isAutoSaving) return;
 

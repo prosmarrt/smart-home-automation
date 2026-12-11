@@ -25,6 +25,7 @@ import { PipelineWarningBanner, needsPipelineConfirmation } from '@/components/s
 import { isAdmin as checkIsAdmin } from '@/db/api';
 import { exportToPDF } from '@/utils/pdfExportLazy';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
+import { formatEGP } from '@/utils/money';
 
 const ALL_STATUSES: QuotationStatus[] = ['Draft', 'Approved', 'Pipeline', 'Declined', 'Invoiced', 'Partially Paid', 'Fully Paid'];
 
@@ -261,8 +262,6 @@ export default function QuotationsPage() {
   const formatDate = (dateString: string) =>
     new Date(dateString).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
-  const formatCurrency = (amount: number) =>
-    new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EGP' }).format(amount);
 
   if (isLoading) {
     return (
@@ -625,10 +624,10 @@ export default function QuotationsPage() {
 
                     <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 text-xs sm:text-sm text-muted-foreground">
                       <span>Created: {formatDate(quotation.created_at)}</span>
-                      <span>Total: {formatCurrency(quotation.total_amount)}</span>
+                      <span>Total: {formatEGP(quotation.total_amount)}</span>
                       {quotation.remaining_balance > 0 && (
                         <span className="text-orange-600 font-medium">
-                          Balance: {formatCurrency(quotation.remaining_balance)}
+                          Balance: {formatEGP(quotation.remaining_balance)}
                         </span>
                       )}
                     </div>

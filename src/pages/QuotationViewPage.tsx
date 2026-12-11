@@ -36,6 +36,7 @@ import { printPaymentReceipt } from '@/utils/paymentReceipt';
 import { isInstallationOnly, loadInstallWeightData, lineInstallationAmount, lineInstallationSourceText, lineInstallationProblem } from '@/utils/installationShare';
 import type { InstallWeightData } from '@/utils/installationShare';
 import { brandForLine } from '@/utils/brands';
+import { formatEGP } from '@/utils/money';
 
 export default function QuotationViewPage() {
   const { id } = useParams<{ id: string }>();
@@ -906,12 +907,6 @@ export default function QuotationViewPage() {
     setEditingDeviceId(null);
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'EGP',
-    }).format(amount);
-  };
 
   const STATUS_TRANSITIONS: Record<QuotationStatus, QuotationStatus[]> = {
     'Draft':          ['Approved'],
@@ -1641,25 +1636,25 @@ export default function QuotationViewPage() {
                   <div className="space-y-3">
                     <div className="flex justify-between text-lg">
                       <span className="font-semibold">Current Total:</span>
-                      <span className="font-bold">{formatCurrency(quotation.total_amount)}</span>
+                      <span className="font-bold">{formatEGP(quotation.total_amount)}</span>
                     </div>
                     
                     {/* Show new calculated total if commissioning/installation changed */}
                     {hasChanges && (
                       <div className="flex justify-between text-lg border-t pt-2">
                         <span className="font-semibold text-primary">New Total (After Save):</span>
-                        <span className="font-bold text-primary">{formatCurrency(calculatedTotal)}</span>
+                        <span className="font-bold text-primary">{formatEGP(calculatedTotal)}</span>
                       </div>
                     )}
                     
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Total Paid:</span>
-                      <span className="font-medium text-green-600">{formatCurrency(quotation.total_paid)}</span>
+                      <span className="font-medium text-green-600">{formatEGP(quotation.total_paid)}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Remaining Balance:</span>
                       <span className="font-medium text-orange-600">
-                        {formatCurrency(hasChanges ? calculatedTotal - quotation.total_paid : quotation.remaining_balance)}
+                        {formatEGP(hasChanges ? calculatedTotal - quotation.total_paid : quotation.remaining_balance)}
                       </span>
                     </div>
                   </div>
@@ -1840,7 +1835,7 @@ export default function QuotationViewPage() {
                                 <span className="text-xs italic text-muted-foreground">No equipment price</span>
                               ) : (
                                 <div className="flex items-center justify-end gap-1.5">
-                                  <span>{formatCurrency(device.unit_price || 0)}</span>
+                                  <span>{formatEGP(device.unit_price || 0)}</span>
                                   {(() => {
                                     const ps = devicePriceStatusMap[device.id];
                                     if (!ps || ps.status === 'not_in_db') return null;
@@ -1861,8 +1856,8 @@ export default function QuotationViewPage() {
                                     // outdated
                                     const arrow = ps.diff > 0 ? '↓' : '↑';
                                     const label = ps.diff > 0
-                                      ? `DB price is lower: ${formatCurrency(ps.currentDbPrice)} (${arrow}${formatCurrency(Math.abs(ps.diff))})`
-                                      : `DB price is higher: ${formatCurrency(ps.currentDbPrice)} (${arrow}${formatCurrency(Math.abs(ps.diff))})`;
+                                      ? `DB price is lower: ${formatEGP(ps.currentDbPrice)} (${arrow}${formatEGP(Math.abs(ps.diff))})`
+                                      : `DB price is higher: ${formatEGP(ps.currentDbPrice)} (${arrow}${formatEGP(Math.abs(ps.diff))})`;
                                     return (
                                       <TooltipProvider delayDuration={200}>
                                         <Tooltip>
@@ -1901,7 +1896,7 @@ export default function QuotationViewPage() {
                                         {lineInstallationProblem(device, weightData)?.short ?? 'No ICU rule'}
                                       </span>
                                     ))
-                                : formatCurrency(total)}
+                                : formatEGP(total)}
                             </TableCell>
                             <TableCell>
                               <Input
@@ -1944,7 +1939,7 @@ export default function QuotationViewPage() {
                           {categoryGroup} Subtotal:
                         </TableCell>
                         <TableCell className="text-right font-bold text-primary">
-                          {formatCurrency(
+                          {formatEGP(
                             categoryDevices.reduce((sum, d) => sum + (d.unit_price || 0) * (d.quantity || 1), 0)
                           )}
                         </TableCell>
@@ -2081,7 +2076,7 @@ export default function QuotationViewPage() {
                           <Badge variant="outline">{payment.payment_method}</Badge>
                         </TableCell>
                         <TableCell className={`font-medium ${payment.amount < 0 ? 'text-red-600' : ''}`}>
-                          {formatCurrency(payment.amount)}
+                          {formatEGP(payment.amount)}
                         </TableCell>
                         <TableCell>{payment.cash_received_by || '-'}</TableCell>
                         <TableCell className="text-muted-foreground">{payment.notes || '-'}</TableCell>
@@ -2194,7 +2189,7 @@ export default function QuotationViewPage() {
                           </div>
                           <div className="text-right">
                             <p className="text-lg font-semibold">
-                              {formatCurrency(version.total_amount)}
+                              {formatEGP(version.total_amount)}
                             </p>
                           </div>
                         </div>
@@ -2209,15 +2204,15 @@ export default function QuotationViewPage() {
                           </div>
                           <div>
                             <span className="text-muted-foreground">Commissioning: </span>
-                            <span className="font-medium">{formatCurrency(version.commissioning_price)}</span>
+                            <span className="font-medium">{formatEGP(version.commissioning_price)}</span>
                           </div>
                           <div>
                             <span className="text-muted-foreground">Visit Fee: </span>
-                            <span className="font-medium">{formatCurrency(version.visit_price)}</span>
+                            <span className="font-medium">{formatEGP(version.visit_price)}</span>
                           </div>
                           <div>
                             <span className="text-muted-foreground">Installation: </span>
-                            <span className="font-medium">{formatCurrency(version.installation_price)}</span>
+                            <span className="font-medium">{formatEGP(version.installation_price)}</span>
                           </div>
                         </div>
                         {version.client_approval && (
@@ -2633,7 +2628,7 @@ export default function QuotationViewPage() {
                                 <TableCell className="text-right">
                                   {installationOnly
                                     ? <span className="text-xs italic text-muted-foreground">No equipment price</span>
-                                    : formatCurrency(device.unit_price || 0)}
+                                    : formatEGP(device.unit_price || 0)}
                                 </TableCell>
                                 <TableCell className="text-right">{installationOnly ? '—' : `${device.vat_rate || 0}%`}</TableCell>
                                 <TableCell className="text-right font-semibold">
@@ -2655,7 +2650,7 @@ export default function QuotationViewPage() {
                                           {lineInstallationProblem(device, weightData)?.short ?? 'No ICU rule'}
                                         </span>
                                       ))
-                                    : formatCurrency(total)}
+                                    : formatEGP(total)}
                                 </TableCell>
                               </TableRow>
                             );
@@ -2679,7 +2674,7 @@ export default function QuotationViewPage() {
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Devices Total:</span>
                     <span className="font-semibold">
-                      {formatCurrency(
+                      {formatEGP(
                         (selectedVersion.devices_data as Device[]).reduce((sum, device) => {
                           const subtotal = (device.unit_price || 0) * (device.quantity || 1);
                           const vat = subtotal * ((device.vat_rate || 0) / 100);
@@ -2690,15 +2685,15 @@ export default function QuotationViewPage() {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Commissioning Price:</span>
-                    <span className="font-semibold">{formatCurrency(selectedVersion.commissioning_price)}</span>
+                    <span className="font-semibold">{formatEGP(selectedVersion.commissioning_price)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Visit Fee:</span>
-                    <span className="font-semibold">{formatCurrency(selectedVersion.visit_price)}</span>
+                    <span className="font-semibold">{formatEGP(selectedVersion.visit_price)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Installation Price:</span>
-                    <span className="font-semibold">{formatCurrency(selectedVersion.installation_price)}</span>
+                    <span className="font-semibold">{formatEGP(selectedVersion.installation_price)}</span>
                   </div>
 
                   {selectedVersion.discount_value > 0 && (
@@ -2709,7 +2704,7 @@ export default function QuotationViewPage() {
                           : 'Fixed'})
                       </span>
                       <span>
-                        - {formatCurrency(
+                        - {formatEGP(
                           selectedVersion.discount_type === 'percentage'
                             ? (
                                 (selectedVersion.devices_data as Device[]).reduce((sum, device) => {
@@ -2730,7 +2725,7 @@ export default function QuotationViewPage() {
                   <Separator />
                   <div className="flex justify-between text-lg">
                     <span className="font-semibold">Total Amount:</span>
-                    <span className="font-bold text-primary">{formatCurrency(selectedVersion.total_amount)}</span>
+                    <span className="font-bold text-primary">{formatEGP(selectedVersion.total_amount)}</span>
                   </div>
                   {selectedVersion.client_approval && (
                     <div className="flex items-center gap-2 text-green-600 pt-2">

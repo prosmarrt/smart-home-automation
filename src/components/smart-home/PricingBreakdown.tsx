@@ -10,6 +10,7 @@ import type { Device } from '@/types/types';
 import { withDeviceBrand } from '@/utils/brands';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 import { useICUCalculator } from '@/hooks/useICUCalculator';
+import { formatEGP } from '@/utils/money';
 
 
 interface PricingBreakdownProps {
@@ -253,15 +254,6 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
     return categories;
   };
 
-  const formatCurrency = (amount: number): string => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'EGP',
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    }).format(amount);
-  };
-
   if (loading) {
     return (
       <Card>
@@ -314,7 +306,7 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
                   <span className="font-medium">{d.device_name || d.custom_name || getLabel(d.category)}</span>
                   {' — '}
                   {getLabel(d.category)}, qty {getEffectiveQuantity(d)},{' '}
-                  {isInstallationOnly(d) ? 'installation only, no equipment price' : `EGP ${formatCurrency(d.unit_price)}`}
+                  {isInstallationOnly(d) ? 'installation only, no equipment price' : `EGP ${formatEGP(d.unit_price)}`}
                   {lineInstallationProblem(d, weightData) && (
                     <span className="block text-[13px] leading-snug">
                       {lineInstallationProblem(d, weightData)?.fix}
@@ -364,7 +356,7 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
                         <TableCell className="text-right">
                           {device.installationOnly
                             ? <span className="text-xs italic text-muted-foreground">Installation only</span>
-                            : formatCurrency(device.unitPrice)}
+                            : formatEGP(device.unitPrice)}
                         </TableCell>
                         <TableCell className="text-right">
                           {device.noICURule ? (
@@ -375,7 +367,7 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
                               {device.installationProblem?.short ?? 'No ICU rule'}
                             </span>
                           ) : (
-                            formatCurrency(device.installationCost)
+                            formatEGP(device.installationCost)
                           )}
                         </TableCell>
                         <TableCell className="text-right font-medium">
@@ -385,14 +377,14 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
                               : device.lineInstallation > 0
                               ? (
                                 <div>
-                                  <div>EGP {formatCurrency(device.lineInstallation)}</div>
+                                  <div>EGP {formatEGP(device.lineInstallation)}</div>
                                   <div className="text-[11px] font-normal italic text-muted-foreground">
                                     Installation, {device.lineInstallationSource}
                                   </div>
                                 </div>
                               )
                               : <span className="text-xs italic text-muted-foreground">Installation only · no ICU rule</span>)
-                            : formatCurrency(device.totalPrice)}
+                            : formatEGP(device.totalPrice)}
                         </TableCell>
                         <TableCell className="text-muted-foreground text-sm">{device.notes}</TableCell>
                       </TableRow>
@@ -402,10 +394,10 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
                         {category.name} Subtotal
                       </TableCell>
                       <TableCell className="text-right font-semibold">
-                        {formatCurrency(category.totalInstallation)}
+                        {formatEGP(category.totalInstallation)}
                       </TableCell>
                       <TableCell className="text-right font-semibold">
-                        {formatCurrency(category.subtotal)}
+                        {formatEGP(category.subtotal)}
                       </TableCell>
                       <TableCell />
                     </TableRow>
@@ -420,17 +412,17 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
           <div className="space-y-3">
             <div className="flex justify-between items-center text-lg">
               <span className="font-semibold">Total Devices Cost:</span>
-              <span className="font-bold">{formatCurrency(grandTotal)}</span>
+              <span className="font-bold">{formatEGP(grandTotal)}</span>
             </div>
             <div className="flex justify-between items-center text-lg">
               <span className="font-semibold">Total Installation Cost:</span>
-              <span className="font-bold">{formatCurrency(totalInstallationCost)}</span>
+              <span className="font-bold">{formatEGP(totalInstallationCost)}</span>
             </div>
             <Separator />
             <div className="flex justify-between items-center text-xl">
               <span className="font-bold">Grand Total:</span>
               <span className="font-bold text-primary">
-                {formatCurrency(grandTotal + totalInstallationCost)}
+                {formatEGP(grandTotal + totalInstallationCost)}
               </span>
             </div>
           </div>

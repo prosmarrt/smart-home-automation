@@ -17,6 +17,7 @@ import smartSystemsLogoImage from '/smart-systems-logo-transparent.png';
 import { isInstallationOnly, INSTALLATION_ONLY_TEXT, loadInstallWeightData, lineInstallationAmount, lineInstallationSourceText } from '@/utils/installationShare';
 import type { InstallWeightData } from '@/utils/installationShare';
 import { withDeviceBrand } from '@/utils/brands';
+import { formatAmount2 } from './money';
 
 export interface BriefPDFOptions {
   devices: Device[];
@@ -43,10 +44,6 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.onerror = reject;
     img.src = src;
   });
-}
-
-function fmt(n: number): string {
-  return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 const DEFAULT_LABELS: Record<string, string> = {
@@ -408,11 +405,11 @@ export async function exportBriefToPDF({
   const widestMoney = Math.max(
     0,
     ...allRows.flatMap((r) => [
-      `EGP ${fmt(r.unitPrice)}`,
-      `EGP ${fmt(r.lineTotal)}`,
-      ...(r.installationOnly ? [`EGP ${fmt(r.installAmount)}`] : []),
+      `EGP ${formatAmount2(r.unitPrice)}`,
+      `EGP ${formatAmount2(r.lineTotal)}`,
+      ...(r.installationOnly ? [`EGP ${formatAmount2(r.installAmount)}`] : []),
     ]).map((t) => doc.getTextWidth(t)),
-    ...grouped.map((g) => `EGP ${fmt(g.rows.reduce((s, r) => s + r.lineTotal, 0))}`).map((t) => doc.getTextWidth(t)),
+    ...grouped.map((g) => `EGP ${formatAmount2(g.rows.reduce((s, r) => s + r.lineTotal, 0))}`).map((t) => doc.getTextWidth(t)),
   );
   const moneyColW = Math.min(44, widestMoney + 7);
   const tableFont = widestMoney + 7 > 44 ? Math.max(6.5, 8.5 * (44 / (widestMoney + 7))) : 8.5;
@@ -434,12 +431,12 @@ export async function exportBriefToPDF({
           rowCounter++,
           r.label,
           r.qty,
-          r.installationOnly ? '-' : `EGP ${fmt(r.unitPrice)}`,
+          r.installationOnly ? '-' : `EGP ${formatAmount2(r.unitPrice)}`,
           r.installationOnly
-            ? (r.installAmount > 0 ? `EGP ${fmt(r.installAmount)}` : '-')
-            : `EGP ${fmt(r.lineTotal)}`,
+            ? (r.installAmount > 0 ? `EGP ${formatAmount2(r.installAmount)}` : '-')
+            : `EGP ${formatAmount2(r.lineTotal)}`,
         ]),
-        [{ content: 'Section Subtotal', colSpan: 4, styles: { halign: 'right', fontStyle: 'bold', fillColor: [245, 247, 250], fontSize: 8.5 } }, { content: `EGP ${fmt(subtotal)}`, styles: { halign: 'right', fontStyle: 'bold', fillColor: [245, 247, 250], fontSize: 8.5 } }],
+        [{ content: 'Section Subtotal', colSpan: 4, styles: { halign: 'right', fontStyle: 'bold', fillColor: [245, 247, 250], fontSize: 8.5 } }, { content: `EGP ${formatAmount2(subtotal)}`, styles: { halign: 'right', fontStyle: 'bold', fillColor: [245, 247, 250], fontSize: 8.5 } }],
       ],
       margin: { left: margin, right: margin },
       tableWidth: pw - margin * 2,
@@ -505,16 +502,16 @@ export async function exportBriefToPDF({
   const grandTotal = afterDiscount + vatAmount;
 
   const footerRows: [string, string][] = [
-    ['Devices Subtotal', `EGP ${fmt(devicesSubtotal)}`],
+    ['Devices Subtotal', `EGP ${formatAmount2(devicesSubtotal)}`],
   ];
-  if (commissioningFee > 0) footerRows.push(['Commissioning & Programming', `EGP ${fmt(commissioningFee)}`]);
-  if (visitFee > 0)         footerRows.push(['Visit Fee',                    `EGP ${fmt(visitFee)}`]);
-  if (installationFee > 0)  footerRows.push(['Installation & Commissioning', `EGP ${fmt(installationFee)}`]);
-  if (discountAmount > 0)   footerRows.push([`Discount ${discountType === 'percentage' ? `(${discountValue}%)` : ''}`, `- EGP ${fmt(discountAmount)}`]);
-  if (vatPercentage > 0)    footerRows.push([`VAT (${vatPercentage}%)`,      `EGP ${fmt(vatAmount)}`]);
-  footerRows.push(['TOTAL', `EGP ${fmt(grandTotal)}`]);
-  if (totalPaid > 0)        footerRows.push(['Total Paid',   `EGP ${fmt(totalPaid)}`]);
-  if (remainingBalance > 0) footerRows.push(['Remaining',  `EGP ${fmt(remainingBalance)}`]);
+  if (commissioningFee > 0) footerRows.push(['Commissioning & Programming', `EGP ${formatAmount2(commissioningFee)}`]);
+  if (visitFee > 0)         footerRows.push(['Visit Fee',                    `EGP ${formatAmount2(visitFee)}`]);
+  if (installationFee > 0)  footerRows.push(['Installation & Commissioning', `EGP ${formatAmount2(installationFee)}`]);
+  if (discountAmount > 0)   footerRows.push([`Discount ${discountType === 'percentage' ? `(${discountValue}%)` : ''}`, `- EGP ${formatAmount2(discountAmount)}`]);
+  if (vatPercentage > 0)    footerRows.push([`VAT (${vatPercentage}%)`,      `EGP ${formatAmount2(vatAmount)}`]);
+  footerRows.push(['TOTAL', `EGP ${formatAmount2(grandTotal)}`]);
+  if (totalPaid > 0)        footerRows.push(['Total Paid',   `EGP ${formatAmount2(totalPaid)}`]);
+  if (remainingBalance > 0) footerRows.push(['Remaining',  `EGP ${formatAmount2(remainingBalance)}`]);
 
   // the totals block is kept whole: it starts a new page rather than running past the bottom edge
   const totalsHeight = footerRows.length * 8 + 14;

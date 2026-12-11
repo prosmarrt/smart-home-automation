@@ -14,6 +14,7 @@ import autoTable from 'jspdf-autotable';
 import type { Device, ClientInfo } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
 import smartSystemsLogoImage from '/smart-systems-logo-transparent.png';
+import { formatAmount2 } from './money';
 
 export interface CostAnalysisPDFOptions {
   devices: Device[];
@@ -36,10 +37,6 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.onerror = reject;
     img.src = src;
   });
-}
-
-function fmt(n: number): string {
-  return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 const DEFAULT_LABELS: Record<string, string> = {
@@ -336,21 +333,21 @@ export async function exportCostAnalysisToPDF({
           return [
             rowNum++,
             r.label,
-            hasCost ? `EGP ${fmt(r.costPrice)}` : '—',
-            `EGP ${fmt(r.sellPrice)}`,
+            hasCost ? `EGP ${formatAmount2(r.costPrice)}` : '—',
+            `EGP ${formatAmount2(r.sellPrice)}`,
             r.qty,
-            hasCost ? `EGP ${fmt(r.cost)}` : '—',
-            `EGP ${fmt(r.revenue)}`,
-            hasCost ? `EGP ${fmt(r.profit)}` : '—',
+            hasCost ? `EGP ${formatAmount2(r.cost)}` : '—',
+            `EGP ${formatAmount2(r.revenue)}`,
+            hasCost ? `EGP ${formatAmount2(r.profit)}` : '—',
             hasCost ? `${r.margin.toFixed(1)}%` : '—',
           ];
         }),
         // section subtotal row
         [
           { content: 'Section Subtotal', colSpan: 5, styles: { halign: 'right', fontStyle: 'bold', fillColor: [245, 247, 250], fontSize: 8 } },
-          { content: `EGP ${fmt(secRevenue)}`, styles: { halign: 'right', fontStyle: 'bold', fillColor: [245, 247, 250] } },
-          { content: secCost > 0 ? `EGP ${fmt(secCost)}` : '—', styles: { halign: 'right', fontStyle: 'bold', fillColor: [245, 247, 250] } },
-          { content: secCost > 0 ? `EGP ${fmt(secProfit)}` : '—', styles: { halign: 'right', fontStyle: 'bold', fillColor: secProfit >= 0 ? [220, 252, 231] : [254, 226, 226], textColor: secProfit >= 0 ? [22, 101, 52] : [153, 27, 27] } },
+          { content: `EGP ${formatAmount2(secRevenue)}`, styles: { halign: 'right', fontStyle: 'bold', fillColor: [245, 247, 250] } },
+          { content: secCost > 0 ? `EGP ${formatAmount2(secCost)}` : '—', styles: { halign: 'right', fontStyle: 'bold', fillColor: [245, 247, 250] } },
+          { content: secCost > 0 ? `EGP ${formatAmount2(secProfit)}` : '—', styles: { halign: 'right', fontStyle: 'bold', fillColor: secProfit >= 0 ? [220, 252, 231] : [254, 226, 226], textColor: secProfit >= 0 ? [22, 101, 52] : [153, 27, 27] } },
           { content: secCost > 0 ? `${secMargin.toFixed(1)}%` : '—', styles: { halign: 'center', fontStyle: 'bold', fillColor: secCost > 0 ? marginFill(secMargin) : [245, 247, 250] as [number,number,number], textColor: secCost > 0 ? marginText(secMargin) : [120, 120, 120] as [number,number,number] } },
         ],
       ],
@@ -400,11 +397,11 @@ export async function exportCostAnalysisToPDF({
     ];
   };
 
-  summaryBody.push(sumRow('Devices Subtotal', `EGP ${fmt(totalDeviceRevenue)}`, totalDeviceCost > 0 ? `EGP ${fmt(totalDeviceCost)}` : '—', totalDeviceCost > 0 ? `EGP ${fmt(totalDeviceProfit)}` : '—', totalDeviceCost > 0 ? `${devMargin.toFixed(1)}%` : '—'));
-  if (commissioningFee > 0) summaryBody.push(sumRow('Commissioning & Programming', `EGP ${fmt(commissioningFee)}`, '—', `EGP ${fmt(commissioningFee)}`, '100%'));
-  if (visitFee > 0)         summaryBody.push(sumRow('Visit Fee',                   `EGP ${fmt(visitFee)}`,        '—', `EGP ${fmt(visitFee)}`,         '100%'));
-  if (installationFee > 0)  summaryBody.push(sumRow('Installation Fee',            `EGP ${fmt(installationFee)}`, '—', `EGP ${fmt(installationFee)}`,   '100%'));
-  summaryBody.push(sumRow('GRAND TOTAL', `EGP ${fmt(totalRevenue)}`, `EGP ${fmt(totalCost)}`, `EGP ${fmt(totalProfit)}`, `${overallMargin.toFixed(1)}%`, true));
+  summaryBody.push(sumRow('Devices Subtotal', `EGP ${formatAmount2(totalDeviceRevenue)}`, totalDeviceCost > 0 ? `EGP ${formatAmount2(totalDeviceCost)}` : '—', totalDeviceCost > 0 ? `EGP ${formatAmount2(totalDeviceProfit)}` : '—', totalDeviceCost > 0 ? `${devMargin.toFixed(1)}%` : '—'));
+  if (commissioningFee > 0) summaryBody.push(sumRow('Commissioning & Programming', `EGP ${formatAmount2(commissioningFee)}`, '—', `EGP ${formatAmount2(commissioningFee)}`, '100%'));
+  if (visitFee > 0)         summaryBody.push(sumRow('Visit Fee',                   `EGP ${formatAmount2(visitFee)}`,        '—', `EGP ${formatAmount2(visitFee)}`,         '100%'));
+  if (installationFee > 0)  summaryBody.push(sumRow('Installation Fee',            `EGP ${formatAmount2(installationFee)}`, '—', `EGP ${formatAmount2(installationFee)}`,   '100%'));
+  summaryBody.push(sumRow('GRAND TOTAL', `EGP ${formatAmount2(totalRevenue)}`, `EGP ${formatAmount2(totalCost)}`, `EGP ${formatAmount2(totalProfit)}`, `${overallMargin.toFixed(1)}%`, true));
 
   // Leave room — add new page if needed
   if (y > ph - 50) {
