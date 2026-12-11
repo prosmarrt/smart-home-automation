@@ -14,6 +14,8 @@ import type { ClientInfoSectionRef } from './ClientInfoSection';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 import { typeLabel } from '@/hooks/useDeviceTypes';
 import ICUCalculatorPanel from '@/components/smart-home/ICUCalculatorPanel';
+import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule } from '@/utils/installationShare';
+import type { InstallWeightData } from '@/utils/installationShare';
 
 
 interface QuotationSummaryProps {
@@ -54,8 +56,18 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
   const installationFee = icuTotal;
   const { toast } = useToast();
 
+  // The service fee is split across rooms by installation weight (ICU units x quantity), never by price.
+  const [weightData, setWeightData] = useState<InstallWeightData>({ items: [], rate: 0 });
+  const [weightLoaded, setWeightLoaded] = useState(false);
+
   useEffect(() => {
     loadCommissioningData();
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    loadInstallWeightData().then((d) => { if (live) { setWeightData(d); setWeightLoaded(true); } });
+    return () => { live = false; };
   }, []);
 
   // Get client info from editing quotation or form ref
@@ -171,20 +183,19 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
     }, 0);
   };
 
-  const getRoomDevicesTotal = (roomId: string) => {
-    return devices
-      .filter(d => d.room_id === roomId)
-      .reduce((sum, device) => sum + getDeviceTotal(device), 0);
-  };
+  // Room share of the service fee, by installation weight (ICU units x quantity) - the same split the
+  // PDF and the pricing breakdown use. A device with no ICU rule carries zero weight, so a room made only
+  // of those devices gets no service fee until the rule is added.
+  const weightOf = makeWeightOf(devices, weightData);
+  const installUnitsOf = (list: Device[]) => list.reduce((sum, d) => sum + weightOf(d), 0);
+  const installUnitsTotal = installUnitsOf(devices);
+  const totalServiceFee = commissioningFee + visitFee + installationFee;
+  const noRuleDevices = weightLoaded ? devicesWithoutICURule(devices, weightData) : [];
 
-  const getProRataFees = (roomId: string) => {
-    const devicesSubtotal = calculateDevicesSubtotal();
-    if (devicesSubtotal === 0) return 0;
-    
-    const roomTotal = getRoomDevicesTotal(roomId);
-    const ratio = roomTotal / devicesSubtotal;
-    const totalServiceFee = commissioningFee + visitFee + installationFee;
-    
+  const getRoomServiceFee = (roomId: string) => {
+    if (!weightLoaded || installUnitsTotal <= 0) return 0;
+    const roomDevices = devices.filter(d => d.room_id === roomId);
+    const ratio = installUnitsOf(roomDevices) / installUnitsTotal;
     return totalServiceFee * ratio;
   };
 
@@ -493,6 +504,31 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
           </div>
         )}
 
+        {weightLoaded && noRuleDevices.length > 0 && (
+          <div className="rounded-md border border-amber-400 bg-amber-50 dark:bg-amber-950/30 p-4 text-sm text-amber-800 dark:text-amber-300 space-y-1">
+            <p className="font-medium">
+              {installUnitsTotal > 0
+                ? (noRuleDevices.length === 1
+                  ? '1 item has no ICU rule, so it carries no installation and no share of the service fee.'
+                  : `${noRuleDevices.length} items have no ICU rule, so they carry no installation and no share of the service fee.`)
+                : 'No item on this quotation has an ICU rule yet, so the installation and commissioning fee is not split across rooms.'}
+            </p>
+            <p>
+              The {totalServiceFee > 0 ? `EGP ${totalServiceFee.toFixed(2)} service fee` : 'service fee'} stays in the summary below
+              and is only divided between items that have ICU units.
+            </p>
+            <ul className="list-disc pl-5 space-y-0.5">
+              {noRuleDevices.map((d, i) => (
+                <li key={`${d.id}-${i}`}>
+                  <span className="font-medium">{getDeviceLabel(d)}</span>
+                  {' — '}qty {getEffectiveQuantity(d)}, EGP {d.unit_price.toFixed(2)}
+                </li>
+              ))}
+            </ul>
+            <p>Add their rows in the ICU table (Installation &amp; Commissioning Database) to include them in the split.</p>
+          </div>
+        )}
+
         <div className="rounded-md border">
           <Table>
             <TableHeader>
@@ -520,7 +556,7 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
                 }, 0);
 
                 const roomDevicesTotal = roomDevicesSubtotal + roomDevicesVAT;
-                const roomServiceFee = getProRataFees(room.id);
+                const roomServiceFee = getRoomServiceFee(room.id);
                 const roomGrandTotal = roomDevicesTotal + roomServiceFee;
 
                 return (
@@ -565,7 +601,7 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
                     {roomServiceFee > 0 && (
                       <TableRow className="bg-muted/30">
                         <TableCell colSpan={5} className="text-right text-sm italic text-muted-foreground">
-                          Service Fee (Pro-rata)
+                          Service Fee (by installation units)
                         </TableCell>
                         <TableCell className="text-right font-medium">
                           EGP {roomServiceFee.toFixed(2)}
