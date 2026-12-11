@@ -15,7 +15,7 @@ import type { ClientInfoSectionRef } from './ClientInfoSection';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 import { typeLabel } from '@/hooks/useDeviceTypes';
 import ICUCalculatorPanel from '@/components/smart-home/ICUCalculatorPanel';
-import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule, isInstallationOnly, installationOnlyLabel, lineInstallationAmount, lineInstallationSourceText } from '@/utils/installationShare';
+import { loadInstallWeightData, makeWeightOf, isInstallationOnly, installationOnlyLabel, lineInstallationAmount, lineInstallationSourceText, lineInstallationProblem } from '@/utils/installationShare';
 import type { InstallWeightData } from '@/utils/installationShare';
 
 
@@ -36,6 +36,9 @@ interface DeviceTypeSummary {
   // Installation carried by an installation-only line, in EGP, and where it comes from.
   installationAmount?: number;
   installationSource?: string;
+  // When the line ends up with no installation: why, and what to change in the ICU table.
+  installationProblemShort?: string;
+  installationProblemFix?: string;
 }
 
 interface CategoryGroup {
@@ -198,7 +201,9 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
   const installUnitsOf = (list: Device[]) => list.reduce((sum, d) => sum + weightOf(d), 0);
   const installUnitsTotal = installUnitsOf(devices);
   const totalServiceFee = commissioningFee + visitFee + installationFee;
-  const noRuleDevices = weightLoaded ? devicesWithoutICURule(devices, weightData) : [];
+  // Devices that need installation and end up with none: no ICU rule, a row switched off, or a rule that
+  // prices at EGP 0. Each one is listed with what to change in the ICU table.
+  const noInstallDevices = weightLoaded ? devices.filter((d) => lineInstallationProblem(d, weightData) !== null) : [];
 
   const getRoomServiceFee = (roomId: string) => {
     if (!weightLoaded || installUnitsTotal <= 0) return 0;
@@ -240,6 +245,9 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
       // An installation-only line has no equipment total, so its row carries the installation it stands for.
       const installationAmount = installationOnly ? lineInstallationAmount(device, weightData) : 0;
       const installationSource = installationOnly ? lineInstallationSourceText(device, weightData) : '';
+      const installationProblem = installationOnly && installationAmount <= 0
+        ? lineInstallationProblem(device, weightData)
+        : null;
       
       if (summaryMap.has(key)) {
         const existing = summaryMap.get(key)!;
@@ -255,7 +263,9 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
           total: deviceTotal,
           installationOnly,
           installationAmount,
-          installationSource
+          installationSource,
+          installationProblemShort: installationProblem?.short,
+          installationProblemFix: installationProblem?.fix
         });
       }
     });
@@ -520,29 +530,32 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
           </div>
         )}
 
-        {weightLoaded && noRuleDevices.length > 0 && (
+        {weightLoaded && noInstallDevices.length > 0 && (
           <div className="rounded-md border border-amber-400 bg-amber-50 dark:bg-amber-950/30 p-4 text-sm text-amber-800 dark:text-amber-300 space-y-1">
             <p className="font-medium">
               {installUnitsTotal > 0
-                ? (noRuleDevices.length === 1
-                  ? '1 item has no ICU rule, so it carries no installation and no share of the service fee.'
-                  : `${noRuleDevices.length} items have no ICU rule, so they carry no installation and no share of the service fee.`)
-                : 'No item on this quotation has an ICU rule yet, so the installation and commissioning fee is not split across rooms.'}
+                ? (noInstallDevices.length === 1
+                  ? '1 item carries no installation, so it gets no share of the service fee.'
+                  : `${noInstallDevices.length} items carry no installation, so they get no share of the service fee.`)
+                : 'No item on this quotation has a priced ICU rule yet, so the installation and commissioning fee is not split across rooms.'}
             </p>
             <p>
               The {totalServiceFee > 0 ? `EGP ${totalServiceFee.toFixed(2)} service fee` : 'service fee'} stays in the summary below
               and is only divided between items that have ICU units.
             </p>
-            <ul className="list-disc pl-5 space-y-0.5">
-              {noRuleDevices.map((d, i) => (
+            <ul className="list-disc pl-5 space-y-1">
+              {noInstallDevices.map((d, i) => (
                 <li key={`${d.id}-${i}`}>
                   <span className="font-medium">{getDeviceLabel(d)}</span>
                   {' — '}qty {getEffectiveQuantity(d)},{' '}
                   {isInstallationOnly(d) ? 'installation only, no equipment price' : `EGP ${d.unit_price.toFixed(2)}`}
+                  {lineInstallationProblem(d, weightData) && (
+                    <span className="block leading-snug">{lineInstallationProblem(d, weightData)?.fix}</span>
+                  )}
                 </li>
               ))}
             </ul>
-            <p>Add their rows in the ICU table (Installation &amp; Commissioning Database) to include them in the split.</p>
+            <p>Fix these in the ICU table (Installation &amp; Commissioning Database) to include them in the split.</p>
           </div>
         )}
 
@@ -614,7 +627,12 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
                                   if (!weightLoaded) return <span className="text-xs italic text-muted-foreground">…</span>;
                                   const amount = lineInstallationAmount(device, weightData);
                                   if (amount <= 0) {
-                                    return <span className="text-xs font-medium text-amber-600 dark:text-amber-400">No ICU rule</span>;
+                                    const problem = lineInstallationProblem(device, weightData);
+                                    return (
+                                      <span className="text-xs font-medium text-amber-600 dark:text-amber-400" title={problem?.fix}>
+                                        {problem?.short ?? 'No ICU rule'}
+                                      </span>
+                                    );
                                   }
                                   return (
                                     <div>
@@ -785,7 +803,14 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
                                 </div>
                               </div>
                             )
-                            : <span className="text-xs italic text-muted-foreground">Installation only · no ICU rule</span>)
+                            : (
+                              <span
+                                className="text-xs italic text-muted-foreground"
+                                title={item.installationProblemFix}
+                              >
+                                Installation only · {item.installationProblemShort ?? 'no ICU rule'}
+                              </span>
+                            ))
                           : `EGP ${item.total.toFixed(2)}`}
                       </TableCell>
                     </TableRow>

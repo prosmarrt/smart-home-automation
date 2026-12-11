@@ -248,9 +248,15 @@ export default function ICUDatabaseManager() {
                           </Badge>
                         </td>
                         <td className="px-3 py-2 text-right">
-                          {item.pricing_mode === 'fixed' && item.fixed_price != null
+                          {item.pricing_mode === 'fixed' && item.fixed_price != null && item.fixed_price > 0
                             ? `EGP ${item.fixed_price.toLocaleString()}`
-                            : '—'}
+                            : item.pricing_mode === 'fixed'
+                              ? (
+                                <span className="text-[10px] leading-snug text-amber-600 dark:text-amber-400">
+                                  not set - prices from its ICU value
+                                </span>
+                              )
+                              : '—'}
                         </td>
                         <td className="px-3 py-2 text-center">
                           <button

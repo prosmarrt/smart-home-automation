@@ -9,7 +9,7 @@ import { devicesApi, devicePricesApi } from '@/db/api';
 import { Device, Room, SmartLockBrand, Protocol } from '@/types/types';
 import { toast } from 'sonner';
 import { Checkbox } from '@/components/ui/checkbox';
-import { isInstallationOnly, directInstallationPrice, INSTALLATION_ONLY_TEXT, loadInstallWeightData, lineInstallationAmount, lineInstallationSourceText } from '@/utils/installationShare';
+import { isInstallationOnly, directInstallationPrice, INSTALLATION_ONLY_TEXT, loadInstallWeightData, lineInstallationAmount, lineInstallationSourceText, lineInstallationProblem } from '@/utils/installationShare';
 import type { InstallWeightData } from '@/utils/installationShare';
 
 interface SmartLockSectionProps {
@@ -579,6 +579,11 @@ export default function SmartLockSection({
                                 ? `Empty = the smart lock ICU rule (EGP ${lineInstallationAmount(device, weightData).toFixed(2)})`
                                 : 'Empty = the smart lock ICU rule'}
                           </p>
+                          {weightLoaded && directInstallationPrice(device) === null && lineInstallationAmount(device, weightData) <= 0 && (
+                            <p className="text-[11px] leading-snug text-amber-600 dark:text-amber-400">
+                              {lineInstallationProblem(device, weightData)?.fix}
+                            </p>
+                          )}
                         </div>
                       ) : (
                         <Input
@@ -610,7 +615,16 @@ export default function SmartLockSection({
                                     </div>
                                   </div>
                                 )
-                                : <span className="text-sm font-medium text-amber-600 dark:text-amber-400">No ICU rule yet</span>)
+                                : (
+                                  <div>
+                                    <span className="text-sm font-medium text-amber-600 dark:text-amber-400">
+                                      {lineInstallationProblem(device, weightData)?.short ?? 'No ICU rule'}
+                                    </span>
+                                    <span className="mt-1 block text-[11px] font-normal leading-snug text-muted-foreground">
+                                      {lineInstallationProblem(device, weightData)?.fix}
+                                    </span>
+                                  </div>
+                                ))
                             : `EGP ${(device.quantity * device.unit_price).toFixed(2)}`}
                         </div>
                       </div>

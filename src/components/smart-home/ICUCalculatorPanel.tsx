@@ -58,7 +58,10 @@ export default function ICUCalculatorPanel({
 
   const unmatchedLines = calc.lines.filter(l => !l.isMatched && l.quantity > 0);
   const unmatchedCount = unmatchedLines.length;
-  const unmatchedNames = Array.from(new Set(unmatchedLines.map(l => l.label)));
+  // A rule matched but prices at EGP 0 (a fixed rule with no fixed price and no ICU value, or a rule
+  // with no ICU value). Those lines carry no installation either, so they are named the same way
+  // instead of showing a bare dash.
+  const zeroPricedLines = calc.lines.filter(l => l.isMatched && l.quantity > 0 && l.lineTotal <= 0);
 
   return (
     <Card className="border-primary/20">
@@ -143,15 +146,47 @@ export default function ICUCalculatorPanel({
           </div>
         )}
 
-        {/* ── Unmatched warning ── */}
+        {/* ── Unmatched warning: what to change, per item ── */}
         {unmatchedCount > 0 && (
           <div className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-md px-3 py-2">
             <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-            <span>
-              {unmatchedCount} device type{unmatchedCount !== 1 ? 's' : ''} have no ICU rule and contribute EGP 0, so they carry no installation in the split:{' '}
-              <span className="font-medium">{unmatchedNames.join(', ')}</span>.
-              Add their rows in the ICU Database panel.
-            </span>
+            <div className="space-y-1">
+              <p>
+                {unmatchedCount} item{unmatchedCount !== 1 ? 's' : ''} on this quotation {unmatchedCount !== 1 ? 'have' : 'has'} no ICU rule,
+                so {unmatchedCount !== 1 ? 'they carry' : 'it carries'} no installation and no share of the service fee. In the ICU Database panel:
+              </p>
+              <ul className="list-disc pl-4 space-y-1">
+                {unmatchedLines.map(line => (
+                  <li key={line.deviceId}>
+                    <span className="font-medium">{line.label}</span>
+                    {': '}
+                    {line.noRuleFix}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+
+        {/* ── A rule that matched but prices at EGP 0 ── */}
+        {zeroPricedLines.length > 0 && (
+          <div className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-md px-3 py-2">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p>
+                {zeroPricedLines.length} item{zeroPricedLines.length !== 1 ? 's have' : ' has'} an ICU rule that prices at EGP 0,
+                so {zeroPricedLines.length !== 1 ? 'they carry' : 'it carries'} no installation:
+              </p>
+              <ul className="list-disc pl-4 space-y-1">
+                {zeroPricedLines.map(line => (
+                  <li key={line.deviceId}>
+                    <span className="font-medium">{line.label}</span>
+                    {' — '}
+                    {line.pricingNote}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         )}
 
@@ -188,15 +223,22 @@ export default function ICUCalculatorPanel({
                     <td className="px-3 py-2">
                       <span className="max-w-[180px] truncate block">{line.label}</span>
                       {!line.isMatched && (
-                        <span className="text-[10px] text-amber-600">no rule</span>
+                        <span className="block max-w-[260px] whitespace-normal text-[10px] leading-snug text-amber-600">
+                          {line.noRuleFix ?? 'no rule'}
+                        </span>
                       )}
                     </td>
                     <td className="px-3 py-2 text-center">{line.quantity}</td>
                     <td className="px-3 py-2 text-center">{line.icuValue || '—'}</td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2 align-top">
                       <Badge variant={line.pricingMode === 'fixed' ? 'default' : 'outline'} className="text-[10px]">
                         {line.pricingMode}
                       </Badge>
+                      {line.pricingNote && (
+                        <span className="block max-w-[260px] whitespace-normal text-[10px] leading-snug text-amber-600 dark:text-amber-400">
+                          {line.pricingNote}
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
                       {line.unitIcCost > 0 ? `EGP ${fmt(line.unitIcCost)}` : '—'}

@@ -1,6 +1,7 @@
 import { icuItemsApi, icuSettingsApi } from '@/db/api';
 import type { ICUItem } from '@/db/api';
 import type { Device } from '@/types/types';
+import { CATEGORY_LABELS } from '@/utils/categoryLabels';
 
 // Items that never carry installation (they go inside another device, e.g. the hard disk in the NVR).
 export const NO_INSTALLATION_SHARE_CATEGORIES: string[] = ['hdd', 'memory_card'];
@@ -12,32 +13,172 @@ export function carriesInstallation(category: string): boolean {
 export interface InstallWeightData {
   items: ICUItem[];
   rate: number;
+  /** Every ICU row, active or not, so a line with no rule can be diagnosed (an inactive row is a common cause). */
+  allItems?: ICUItem[];
 }
 
 // installation units (ICU) the same way the ICU calculator defines them: the ICU list decides
 export async function loadInstallWeightData(): Promise<InstallWeightData> {
   try {
-    const [items, settings] = await Promise.all([icuItemsApi.listActive(), icuSettingsApi.get()]);
-    return { items: items ?? [], rate: Number(settings?.icu_rate) || 0 };
+    const [all, settings] = await Promise.all([
+      icuItemsApi.list().catch(() => icuItemsApi.listActive()),
+      icuSettingsApi.get(),
+    ]);
+    const rows = all ?? [];
+    return {
+      items: rows.filter((i) => i.is_active !== false),
+      rate: Number(settings?.icu_rate) || 0,
+      allItems: rows,
+    };
   } catch {
-    return { items: [], rate: 0 };
+    return { items: [], rate: 0, allItems: [] };
   }
 }
 
+// ── Matching a device to its ICU rule ──────────────────────────────────────
+// A rule's Gang / Switch Type only narrows the match when the device itself carries that field. The
+// ICU form offers a Gang dropdown for every category, so a smart lock row can be saved with Gang 1
+// while the smart lock device has no gang; that row used to be rejected and the line read "No ICU
+// rule" even though the row was there. A field the device does not have cannot tell two rules apart,
+// so it is ignored on the rule. When the device does have the value, it still has to match.
+function cleanMatchValue(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  return text === '' ? null : text;
+}
+
+export function deviceGangValue(device: Device): string | null {
+  return cleanMatchValue(device.gang);
+}
+
+export function deviceSwitchTypeValue(device: Device): string | null {
+  const config = device.config as Record<string, unknown> | null | undefined;
+  return cleanMatchValue(config?.switch_type) ?? cleanMatchValue(device.switch_type);
+}
+
 export function matchItem(device: Device, items: ICUItem[]): ICUItem | undefined {
-  // The ICU rule's switch type may be carried on the device itself or in its config (the ICU
-  // calculator reads it from the config), so accept both.
-  const deviceSwitchType = (device.config?.switch_type as string | undefined) ?? device.switch_type ?? null;
+  const gang = deviceGangValue(device);
+  const switchType = deviceSwitchTypeValue(device);
   let best: ICUItem | undefined;
-  let bestScore = -1;
+  let bestScore = Number.NEGATIVE_INFINITY;
   for (const it of items) {
     if (it.device_category !== device.category) continue;
-    if (it.gang && String(it.gang) !== String(device.gang ?? '')) continue;
-    if (it.switch_type && String(it.switch_type) !== String(deviceSwitchType ?? '')) continue;
-    const score = (it.gang ? 1 : 0) + (it.switch_type ? 1 : 0);
+    const ruleGang = cleanMatchValue(it.gang);
+    const ruleSwitchType = cleanMatchValue(it.switch_type);
+    if (gang !== null && ruleGang !== null && ruleGang !== gang) continue;
+    if (switchType !== null && ruleSwitchType !== null && ruleSwitchType !== switchType) continue;
+    // Prefer the rule that pins the fields this device actually has. A rule that pins a field the
+    // device does not have is the vaguer match, so the plain row wins over it.
+    const score =
+      (gang !== null && ruleGang !== null ? 4 : 0) +
+      (switchType !== null && ruleSwitchType !== null ? 2 : 0) -
+      (gang === null && ruleGang !== null ? 1 : 0) -
+      (switchType === null && ruleSwitchType !== null ? 1 : 0);
     if (score > bestScore) { best = it; bestScore = score; }
   }
   return best;
+}
+
+// ── What a rule charges ───────────────────────────────────────────────────
+// A fixed rule with no fixed price saved cannot price anything. It used to price at EGP 0, which made
+// the line look priceless; it now falls back to its ICU value (the units entered on the rule) x rate.
+export function ruleHasFixedPrice(rule: ICUItem): boolean {
+  const fixed = Number(rule.fixed_price ?? 0);
+  return rule.pricing_mode === 'fixed' && Number.isFinite(fixed) && fixed > 0;
+}
+
+/** Per-unit installation cost of a rule, in EGP. */
+export function ruleUnitCost(rule: ICUItem, rate: number): number {
+  if (ruleHasFixedPrice(rule)) return Number(rule.fixed_price ?? 0);
+  const units = Number(rule.icu_value) || 0;
+  return units * (rate > 0 ? rate : 1);
+}
+
+/** Why a rule prices the way it does, when that is not obvious. null when the rule prices normally. */
+export function rulePricingNote(rule: ICUItem, rate: number): string | null {
+  const units = Number(rule.icu_value) || 0;
+  const fixed = Number(rule.fixed_price ?? 0) || 0;
+  if (rule.pricing_mode === 'fixed' && fixed <= 0) {
+    if (units > 0) {
+      return `This rule is set to Fixed price but has no fixed price saved, so it prices from its ICU value instead: ${units} ICU × EGP ${rate.toFixed(2)}/ICU = EGP ${(units * rate).toFixed(2)} per unit. Enter a fixed price on the rule to charge a fixed amount.`;
+    }
+    return 'This rule is set to Fixed price but has no fixed price and no ICU value, so it prices at EGP 0. Enter a fixed price or an ICU value on the rule.';
+  }
+  if (rule.pricing_mode !== 'fixed' && units <= 0) {
+    return 'This rule has no ICU value, so it prices at EGP 0. Enter its ICU value in the ICU Database panel.';
+  }
+  return null;
+}
+
+// ── Diagnosing a line that has no rule ────────────────────────────────────
+export function icuCategoryLabel(category: string): string {
+  return CATEGORY_LABELS[category] ?? category;
+}
+
+export type ICURuleDiagnosisKind = 'no-row' | 'inactive' | 'filtered';
+
+export interface ICURuleDiagnosis {
+  kind: ICURuleDiagnosisKind;
+  /** The exact Device Category value the ICU row must carry. */
+  category: string;
+  categoryLabel: string;
+  ruleLabel?: string;
+  /** One or two sentences saying exactly what to change, in the ICU Database panel. */
+  text: string;
+}
+
+/**
+ * Why a device has no ICU rule, and what to do about it. null when a rule does match.
+ * Needs every ICU row (active and inactive): an inactive row is invisible to the matching, so it
+ * would otherwise look like a missing row.
+ */
+export function diagnoseMissingICURule(device: Device, allItems: ICUItem[]): ICURuleDiagnosis | null {
+  const active = allItems.filter((i) => i.is_active !== false);
+  if (matchItem(device, active)) return null;
+
+  const category = device.category;
+  const categoryLabel = icuCategoryLabel(category);
+  const sameCategory = allItems.filter((i) => i.device_category === category);
+  const activeSame = sameCategory.filter((i) => i.is_active !== false);
+  const inactiveSame = sameCategory.filter((i) => i.is_active === false);
+  const inactiveNote = inactiveSame.length > 0
+    ? ` ${inactiveSame.length === 1 ? 'Another row for this category is' : 'Other rows for this category are'} switched off (${inactiveSame.map((i) => `"${i.label}"`).join(', ')}).`
+    : '';
+
+  if (sameCategory.length === 0) {
+    return {
+      kind: 'no-row',
+      category,
+      categoryLabel,
+      text: `There is no ICU row with Device Category "${category}". In the ICU Database panel add a row and set its Device Category to "${category}" (leave Gang on Any / N/A and Switch Type empty).`,
+    };
+  }
+
+  if (activeSame.length === 0) {
+    return {
+      kind: 'inactive',
+      category,
+      categoryLabel,
+      ruleLabel: inactiveSame[0]?.label,
+      text: `The ICU row for "${category}" exists (${inactiveSame.map((i) => `"${i.label}"`).join(', ')}) but it is switched off (inactive), so the app ignores it. Turn it on in the ICU Database panel (Show inactive).`,
+    };
+  }
+
+  // Rows for this category are active, but their Gang / Switch Type does not match this device.
+  const gang = deviceGangValue(device);
+  const switchType = deviceSwitchTypeValue(device);
+  const rows = activeSame.map((i) => {
+    const bits = [i.gang ? `Gang ${i.gang}` : 'Gang any', i.switch_type ? `Switch Type ${i.switch_type}` : 'Switch Type any'];
+    return `"${i.label}" (${bits.join(', ')})`;
+  }).join(', ');
+  const deviceBits = [gang ? `Gang ${gang}` : 'no Gang', switchType ? `Switch Type ${switchType}` : 'no Switch Type'].join(', ');
+  return {
+    kind: 'filtered',
+    category,
+    categoryLabel,
+    ruleLabel: activeSame[0]?.label,
+    text: `The ICU row for "${category}" exists (${rows}) but its Gang / Switch Type does not match this device (${deviceBits}). Set that row's Gang and Switch Type to Any / N/A, or add a row for this device's Gang and Switch Type.${inactiveNote}`,
+  };
 }
 
 // True when the device carries installation and its installation is settled: either an amount typed
@@ -67,7 +208,7 @@ export function installWeight(device: Device, data: InstallWeightData): number {
   if (!item) return 0;
   const qty = device.category === 'cat6_cable' && device.cable_length ? device.cable_length : device.quantity;
   const rate = data.rate > 0 ? data.rate : 1;
-  const units = item.pricing_mode === 'fixed'
+  const units = ruleHasFixedPrice(item)
     ? Number(item.fixed_price ?? 0) / rate
     : Number(item.icu_value) || 0;
   return units * qty * rate;
@@ -135,6 +276,36 @@ export function lineInstallationSourceText(device: Device, data: InstallWeightDa
   if (source === 'typed') return 'set on the line';
   if (source === 'icu') return 'from the ICU rule';
   return 'no ICU rule yet';
+}
+
+// ── A line that ends up with no installation at all ───────────────────────
+// The row used to read "No ICU rule" for two different problems: no rule at all, or a rule that
+// prices at EGP 0. It now says which, and what to change.
+export interface LineInstallationProblem {
+  /** Short amber label for a table cell. */
+  short: string;
+  /** What to change, in the ICU Database panel, and why the line is empty. */
+  fix: string;
+}
+
+export function lineInstallationProblem(device: Device, data: InstallWeightData): LineInstallationProblem | null {
+  if (!carriesInstallation(device.category)) return null;
+  if (directInstallationPrice(device) !== null) return null;
+  if (installWeight(device, data) > 0) return null;
+  const rule = matchItem(device, data.items);
+  if (rule) {
+    return {
+      short: 'ICU rule has no price',
+      fix: rulePricingNote(rule, data.rate)
+        ?? `The ICU rule "${rule.label}" prices at EGP 0. Enter its price in the ICU Database panel.`,
+    };
+  }
+  const diagnosis = diagnoseMissingICURule(device, data.allItems ?? data.items);
+  return {
+    short: 'No ICU rule',
+    fix: diagnosis?.text
+      ?? `There is no ICU row with Device Category "${device.category}". Add one in the ICU Database panel.`,
+  };
 }
 
 // Equipment price of a line: zero for an installation-only line, whatever the row carries.

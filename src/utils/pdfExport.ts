@@ -80,7 +80,7 @@ import { typeSuffix } from '@/utils/deviceTypeText';
 import { brandForLine } from '@/utils/brands';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { loadInstallWeightData, makeWeightOf, isInstallationOnly, installationOnlyLabel, lineInstallationAmount, lineInstallationSourceText } from '@/utils/installationShare';
+import { loadInstallWeightData, makeWeightOf, isInstallationOnly, installationOnlyLabel, lineInstallationAmount, lineInstallationSourceText, lineInstallationProblem } from '@/utils/installationShare';
 import { drawQuotationNote } from '@/utils/quotationNote';
 import type { Device, Room, ClientInfo, DiscountType, Payment } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
@@ -631,7 +631,7 @@ export async function exportToPDF({
           {
             content: lineInstallation > 0
               ? `Installation only: EGP ${formatCurrency(lineInstallation)} is the installation for this line (${lineInstallationSourceText(device, installWeightData)}). It carries no equipment price and no equipment VAT, and it is already inside the Service Fee below, not in the room subtotal.`
-              : 'Installation only: this line has no ICU rule yet, so it carries no installation.',
+              : `Installation only: this line carries no installation yet. ${lineInstallationProblem(device, installWeightData)?.fix ?? 'Add a matching row in the ICU Database panel.'}`,
             colSpan: 7,
             styles: {
               fontSize: 8,

@@ -34,7 +34,7 @@ import QuotationPriceUpdatePanel from '@/components/smart-home/QuotationPriceUpd
 import CostAnalysisTab from '@/components/smart-home/CostAnalysisTab';
 import prosmartLogoImage from '/prosmart-logo.png';
 import { printPaymentReceipt } from '@/utils/paymentReceipt';
-import { isInstallationOnly, loadInstallWeightData, lineInstallationAmount, lineInstallationSourceText } from '@/utils/installationShare';
+import { isInstallationOnly, loadInstallWeightData, lineInstallationAmount, lineInstallationSourceText, lineInstallationProblem } from '@/utils/installationShare';
 import type { InstallWeightData } from '@/utils/installationShare';
 import { brandForLine } from '@/utils/brands';
 
@@ -1898,7 +1898,14 @@ export default function QuotationViewPage() {
                                         </div>
                                       </div>
                                     )
-                                    : <span className="text-xs font-medium text-amber-600 dark:text-amber-400">No ICU rule</span>)
+                                    : (
+                                      <span
+                                        className="text-xs font-medium text-amber-600 dark:text-amber-400"
+                                        title={lineInstallationProblem(device, weightData)?.fix}
+                                      >
+                                        {lineInstallationProblem(device, weightData)?.short ?? 'No ICU rule'}
+                                      </span>
+                                    ))
                                 : formatCurrency(total)}
                             </TableCell>
                             <TableCell>
@@ -2645,7 +2652,14 @@ export default function QuotationViewPage() {
                                           </div>
                                         </div>
                                       )
-                                      : <span className="text-xs italic text-muted-foreground">No ICU rule</span>)
+                                      : (
+                                        <span
+                                          className="text-xs italic text-muted-foreground"
+                                          title={lineInstallationProblem(device, weightData)?.fix}
+                                        >
+                                          {lineInstallationProblem(device, weightData)?.short ?? 'No ICU rule'}
+                                        </span>
+                                      ))
                                     : formatCurrency(total)}
                                 </TableCell>
                               </TableRow>

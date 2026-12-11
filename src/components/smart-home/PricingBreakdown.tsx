@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule, hasICURule, isInstallationOnly, installationOnlyLabel, lineInstallationAmount, lineInstallationSourceText } from '@/utils/installationShare';
-import type { InstallWeightData } from '@/utils/installationShare';
+import { loadInstallWeightData, makeWeightOf, isInstallationOnly, installationOnlyLabel, lineInstallationAmount, lineInstallationSourceText, lineInstallationProblem } from '@/utils/installationShare';
+import type { InstallWeightData, LineInstallationProblem } from '@/utils/installationShare';
 import { AlertCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -25,6 +25,8 @@ interface DeviceWithCosts {
   totalPrice: number;
   notes: string;
   noICURule: boolean;
+  // Why the line carries no installation (no rule, an inactive row, or a rule that prices at 0).
+  installationProblem: LineInstallationProblem | null;
   installationOnly: boolean;
   // Installation an installation-only line stands for, in EGP, and where it comes from.
   lineInstallation: number;
@@ -53,8 +55,9 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
     return () => { live = false; };
   }, []);
   const weightOf = makeWeightOf(devices, weightData);
-  // Items that need installation but have no ICU rule carry no installation, so they are listed for the user to fix.
-  const noRuleDevices = weightLoaded ? devicesWithoutICURule(devices, weightData) : [];
+  // Items that need installation and end up with none (no ICU rule, a row switched off, or a rule that
+  // prices at EGP 0) are listed with what to change, so none of them goes quietly to zero.
+  const noInstallDevices = weightLoaded ? devices.filter((d) => lineInstallationProblem(d, weightData) !== null) : [];
 
   const getDeviceLabel = (device: Device): string => {
     const label = device.device_name || getLabel(device.category); // gang and type are in the Notes column
@@ -111,9 +114,10 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
     // Installation-only line: show where its installation comes from, the amount typed on it or the ICU rule
     if (isInstallationOnly(device)) {
       const amount = lineInstallationAmount(device, weightData);
+      const problem = amount > 0 ? null : lineInstallationProblem(device, weightData);
       notes.push(amount > 0
         ? `Installation: EGP ${amount.toFixed(2)} (${lineInstallationSourceText(device, weightData)})`
-        : 'Installation: no ICU rule yet');
+        : `Installation: ${problem?.short ?? 'no ICU rule yet'}`);
     }
     
     return notes.join(', ') || '-';
@@ -168,6 +172,7 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
       const installationCost = calculateProRatedInstallation(device);
       const totalPrice = device.unit_price * qty;
       const installationOnly = isInstallationOnly(device);
+      const installationProblem = weightLoaded ? lineInstallationProblem(device, weightData) : null;
 
       const deviceWithCosts: DeviceWithCosts = {
         label: installationOnly && !device.device_name
@@ -179,7 +184,8 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
         installationCost,
         totalPrice,
         notes: getDeviceNotes(device),
-        noICURule: weightLoaded && !hasICURule(device, weightData),
+        noICURule: installationProblem !== null,
+        installationProblem,
         installationOnly,
         lineInstallation: installationOnly ? lineInstallationAmount(device, weightData) : 0,
         lineInstallationSource: installationOnly ? lineInstallationSourceText(device, weightData) : ''
@@ -294,26 +300,31 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
 
   return (
     <div className="space-y-6">
-      {noRuleDevices.length > 0 && (
+      {noInstallDevices.length > 0 && (
         <Card className="border-amber-400 bg-amber-50 dark:bg-amber-950/30">
           <CardHeader className="pb-2">
             <CardTitle className="text-base flex items-center gap-2 text-amber-800 dark:text-amber-300">
               <AlertCircle className="h-4 w-4 shrink-0" />
-              {noRuleDevices.length} item{noRuleDevices.length === 1 ? '' : 's'} have no ICU rule, so they carry no installation
+              {noInstallDevices.length} item{noInstallDevices.length === 1 ? '' : 's'} carry no installation, so {noInstallDevices.length === 1 ? 'it gets' : 'they get'} no share of the service fee
             </CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-amber-800 dark:text-amber-300 space-y-2">
             <p>
-              The service fee is split by ICU units only. These items get 0 installation until you add their row to the ICU table
+              The service fee is split by ICU units only. Each item below gets 0 installation until its ICU row prices it
               (Installation &amp; Commissioning Database):
             </p>
-            <ul className="list-disc pl-5 space-y-0.5">
-              {noRuleDevices.map((d, i) => (
+            <ul className="list-disc pl-5 space-y-1">
+              {noInstallDevices.map((d, i) => (
                 <li key={`${d.id}-${i}`}>
                   <span className="font-medium">{d.device_name || d.custom_name || getLabel(d.category)}</span>
                   {' — '}
                   {getLabel(d.category)}, qty {getEffectiveQuantity(d)},{' '}
                   {isInstallationOnly(d) ? 'installation only, no equipment price' : `EGP ${formatCurrency(d.unit_price)}`}
+                  {lineInstallationProblem(d, weightData) && (
+                    <span className="block text-[13px] leading-snug">
+                      {lineInstallationProblem(d, weightData)?.fix}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -362,7 +373,12 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
                         </TableCell>
                         <TableCell className="text-right">
                           {device.noICURule ? (
-                            <span className="text-amber-600 dark:text-amber-400 text-xs font-medium">No ICU rule</span>
+                            <span
+                              className="text-amber-600 dark:text-amber-400 text-xs font-medium"
+                              title={device.installationProblem?.fix}
+                            >
+                              {device.installationProblem?.short ?? 'No ICU rule'}
+                            </span>
                           ) : (
                             formatCurrency(device.installationCost)
                           )}
