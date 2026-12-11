@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
 import { expensesApi, expenseCategoriesApi } from '@/db/api';
-import { exportExpensesToExcel } from '@/utils/excelExport';
+import { exportExpensesToExcel } from '@/utils/excelExportLazy';
 import type { Expense, ExpenseCategory } from '@/db/api';
 import MonthlyExpensesChart from '@/components/smart-home/MonthlyExpensesChart';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';

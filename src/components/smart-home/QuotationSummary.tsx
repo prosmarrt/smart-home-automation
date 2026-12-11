@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { FileDown, FileSpreadsheet } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { exportToPDF, exportBriefToPDF } from '@/utils/pdfExportLazy';
-import { exportDevicesToExcel } from '@/utils/excelExport';
+import { exportDevicesToExcel } from '@/utils/excelExportLazy';
 import { withDeviceBrand } from '@/utils/brands';
 import { supabase } from '@/db/supabase';
 import { getUserId } from '@/db/api';

@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import type { Quotation } from '@/types/types';
 import { REVENUE_STATUSES } from '@/types/types';
 import type { Expense } from '@/db/api';
@@ -141,7 +140,8 @@ export function availableYears(quotations: Quotation[], expenses: Expense[], tra
   return Array.from(new Set(all.months.map((m) => m.slice(0, 4)))).sort().reverse();
 }
 
-export function exportMonthlyFinancialsToExcel(d: MonthlyFinancials) {
+export async function exportMonthlyFinancialsToExcel(d: MonthlyFinancials) {
+  const XLSX = await import('xlsx');
   const wb = XLSX.utils.book_new();
   const add = (name: string, rows: Record<string, string | number>[], widths: number[]) => {
     const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Note: 'No data' }]);

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { Quotation } from '@/types/types';
 import { REVENUE_STATUSES } from '@/types/types';
 import { expensesApi } from '@/db/api';
-import { exportAnalyticsToExcel, exportFullFinancialReportToExcel } from '@/utils/excelExport';
+import { exportAnalyticsToExcel, exportFullFinancialReportToExcel } from '@/utils/excelExportLazy';
 import MonthlyFinancialsCard from './MonthlyFinancialsCard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -233,7 +233,7 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
           try {
             const expenses = await expensesApi.list();
             const freshTotalExpenses = expenses.reduce((sum, e) => sum + Number(e.amount), 0);
-            exportFullFinancialReportToExcel({ quotations, totalExpenses: freshTotalExpenses, expenses });
+            await exportFullFinancialReportToExcel({ quotations, totalExpenses: freshTotalExpenses, expenses });
           } catch (error) {
             console.error('Failed to load expenses for financial report:', error);
           }

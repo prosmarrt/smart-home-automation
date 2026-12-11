@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { deviceTemplatesApi } from '@/db/api';
 import { toast } from 'sonner';
-import { generateDevicePriceTemplate, parseDevicePriceExcel } from '@/utils/devicePriceExcel';
+import { generateDevicePriceTemplate, parseDevicePriceExcel } from '@/utils/devicePriceExcelLazy';
 import CustomDeviceRequestDialog from './CustomDeviceRequestDialog';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 
@@ -393,13 +393,13 @@ export default function DeviceTemplatesManager() {
     toast.success('Custom device request loaded. Please review and save.');
   };
 
-  const handleDownloadTemplate = () => {
+  const handleDownloadTemplate = async () => {
     try {
       if (templates.length === 0) {
         toast.error('No device templates available to export');
         return;
       }
-      generateDevicePriceTemplate(templates);
+      await generateDevicePriceTemplate(templates);
       toast.success(`Excel template downloaded with ${templates.length} devices`);
     } catch (error) {
       toast.error('Failed to generate Excel template');

@@ -395,10 +395,10 @@ export default function QuotationViewPage() {
     }
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (!quotation) return;
     try {
-      exportQuotationToExcel(quotation, payments, categoryLabels);
+      await exportQuotationToExcel(quotation, payments, categoryLabels);
       toast({
         title: 'Success',
         description: 'Excel file exported successfully'

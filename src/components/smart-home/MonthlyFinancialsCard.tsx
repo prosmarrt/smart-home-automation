@@ -67,7 +67,7 @@ export default function MonthlyFinancialsCard({ quotations }: { quotations: Quot
                 {years.map((y) => (<SelectItem key={y} value={y}>{y}</SelectItem>))}
               </SelectContent>
             </Select>
-            <Button size="sm" className="gap-1.5" disabled={loading || data.months.length === 0} onClick={() => exportMonthlyFinancialsToExcel(data)}>
+            <Button size="sm" className="gap-1.5" disabled={loading || data.months.length === 0} onClick={() => { void exportMonthlyFinancialsToExcel(data); }}>
               <Download className="h-4 w-4" />
               Export Monthly Excel
             </Button>

@@ -7,7 +7,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { devicePricesApi, quotationsApi } from '@/db/api';
-import * as XLSX from 'xlsx';
 import { mapPriceRow, dedupeKey, misfiledPatch, nvrPatch, productLabel } from '@/utils/priceSheetMap';
 import type { DevicePrice, Quotation } from '@/types/types';
 
@@ -80,7 +79,8 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
   const [quotationId, setQuotationId] = useState<string>('');
   const { toast } = useToast();
 
-  const downloadTemplate = () => {
+  const downloadTemplate = async () => {
+    const XLSX = await import('xlsx');
     // "Type" is a generic column: it is NOT tied to intercom. Use it for any product variant
     // (lan / wireless, flat / concave, wall_mount / ceiling_mount, doorbell, ...). Leave empty when not needed.
     const templateData = [
@@ -153,6 +153,7 @@ export default function ExcelImport({ onImportComplete }: ExcelImportProps) {
     setImportResults(null);
 
     try {
+      const XLSX = await import('xlsx');
       const data = await file.arrayBuffer();
       const workbook = XLSX.read(data);
       const worksheet = workbook.Sheets[workbook.SheetNames[0]];

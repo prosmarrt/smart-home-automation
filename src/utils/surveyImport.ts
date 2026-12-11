@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import type { Device, DeviceCategory, DevicePrice, Protocol, Room, SwitchGang, IntercomType, CameraResolution, NVRChannels, HDDCapacity, NetworkSwitchType } from '@/types/types';
 import { findPrice, priceWithFallback } from '@/utils/priceResolver';
 import { findNvrPrice } from '@/utils/priceSheetMap';
@@ -33,6 +32,7 @@ export interface ParsedSurvey { info: SurveyInfo; rows: SurveyRow[] }
 const str = (v: unknown) => (v == null ? '' : String(v).trim());
 
 export async function parseSurveyFile(file: File): Promise<ParsedSurvey> {
+  const XLSX = await import('xlsx');
   const wb = XLSX.read(await file.arrayBuffer());
   const infoWs = wb.Sheets['INFO'];
   const itemsWs = wb.Sheets['ITEMS'];

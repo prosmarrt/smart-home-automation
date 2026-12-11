@@ -1,5 +1,5 @@
 import { typeSuffix } from '@/utils/deviceTypeText';
-import * as XLSX from 'xlsx-js-style';
+import type * as XLSX from 'xlsx-js-style';
 import type { Quotation, Device, Room, Payment } from '@/types/types';
 import { isInstallationOnly, INSTALLATION_ONLY_TEXT, directInstallationPrice } from '@/utils/installationShare';
 
@@ -147,8 +147,9 @@ function applyTotalStyle(ws: XLSX.WorkSheet, cells: string[]) {
 /**
  * Export complete quotation to Excel with professional styling
  */
-export function exportQuotationToExcel(quotation: Quotation, payments: Payment[] = [], categoryLabels: Record<string, string> = {}) {
-  const wb = XLSX.utils.book_new();
+export async function exportQuotationToExcel(quotation: Quotation, payments: Payment[] = [], categoryLabels: Record<string, string> = {}) {
+  const XLSXLib = await import('xlsx-js-style');
+  const wb = XLSXLib.utils.book_new();
 
   // Calculate devices subtotal
   const devices = quotation.devices_data as Device[];
@@ -187,7 +188,7 @@ export function exportQuotationToExcel(quotation: Quotation, payments: Payment[]
     ...(quotation.warranty_end_date ? [['Warranty End', new Date(quotation.warranty_end_date).toLocaleDateString()]] : []),
   ];
 
-  const wsOverview = XLSX.utils.aoa_to_sheet(overviewData);
+  const wsOverview = XLSXLib.utils.aoa_to_sheet(overviewData);
   wsOverview['!cols'] = [{ wch: 25 }, { wch: 40 }];
   
   // Apply styling to Overview sheet
@@ -198,7 +199,7 @@ export function exportQuotationToExcel(quotation: Quotation, payments: Payment[]
   applyTotalStyle(wsOverview, ['A20', 'B20']); // Total Amount row
   applyTotalStyle(wsOverview, ['A22', 'B22']); // Remaining Balance row
   
-  XLSX.utils.book_append_sheet(wb, wsOverview, 'Overview');
+  XLSXLib.utils.book_append_sheet(wb, wsOverview, 'Overview');
 
   // Sheet 2: Devices
   const rooms = quotation.rooms_data as Room[];
@@ -247,7 +248,7 @@ export function exportQuotationToExcel(quotation: Quotation, payments: Payment[]
     'Description': device.custom_description || '',
   }));
 
-  const wsDevices = XLSX.utils.json_to_sheet(devicesData);
+  const wsDevices = XLSXLib.utils.json_to_sheet(devicesData);
   wsDevices['!cols'] = [
     { wch: 35 },
     { wch: 20 },
@@ -266,7 +267,7 @@ export function exportQuotationToExcel(quotation: Quotation, payments: Payment[]
     applyDataStyle(wsDevices, `A2:I${devices.length + 1}`);
   }
   
-  XLSX.utils.book_append_sheet(wb, wsDevices, 'Devices');
+  XLSXLib.utils.book_append_sheet(wb, wsDevices, 'Devices');
 
   // Sheet 3: Rooms Summary
   if (rooms.length > 0) {
@@ -282,7 +283,7 @@ export function exportQuotationToExcel(quotation: Quotation, payments: Payment[]
       };
     });
 
-    const wsRooms = XLSX.utils.json_to_sheet(roomsData);
+    const wsRooms = XLSXLib.utils.json_to_sheet(roomsData);
     wsRooms['!cols'] = [{ wch: 25 }, { wch: 15 }, { wch: 20 }];
     
     // Apply styling to Rooms sheet
@@ -291,7 +292,7 @@ export function exportQuotationToExcel(quotation: Quotation, payments: Payment[]
       applyDataStyle(wsRooms, `A2:C${rooms.length + 1}`);
     }
     
-    XLSX.utils.book_append_sheet(wb, wsRooms, 'Rooms');
+    XLSXLib.utils.book_append_sheet(wb, wsRooms, 'Rooms');
   }
 
   // Sheet 4: Payment History
@@ -303,7 +304,7 @@ export function exportQuotationToExcel(quotation: Quotation, payments: Payment[]
       'Notes': payment.notes || '',
     }));
 
-    const wsPayments = XLSX.utils.json_to_sheet(paymentsData);
+    const wsPayments = XLSXLib.utils.json_to_sheet(paymentsData);
     wsPayments['!cols'] = [{ wch: 15 }, { wch: 18 }, { wch: 15 }, { wch: 40 }];
     
     // Apply styling to Payments sheet
@@ -312,7 +313,7 @@ export function exportQuotationToExcel(quotation: Quotation, payments: Payment[]
       applyDataStyle(wsPayments, `A2:D${payments.length + 1}`);
     }
     
-    XLSX.utils.book_append_sheet(wb, wsPayments, 'Payments');
+    XLSXLib.utils.book_append_sheet(wb, wsPayments, 'Payments');
   }
 
   // Generate filename with proper styling support
@@ -320,7 +321,7 @@ export function exportQuotationToExcel(quotation: Quotation, payments: Payment[]
   const filename = `Quotation_${quotation.project_code}_${timestamp}.xlsx`;
   
   // Write file with cell styles enabled
-  XLSX.writeFile(wb, filename, { cellStyles: true, bookSST: true });
+  XLSXLib.writeFile(wb, filename, { cellStyles: true, bookSST: true });
 }
 
 /**

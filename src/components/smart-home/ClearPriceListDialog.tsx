@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import * as XLSX from 'xlsx';
 import { Download, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -32,6 +31,7 @@ export default function ClearPriceListDialog({ open, onOpenChange, onCleared }: 
 
   const backup = async () => {
     try {
+      const XLSX = await import('xlsx');
       const rows = await devicePricesApi.getAll();
       const wb = XLSX.utils.book_new();
       // the same columns as the upload template, so it can be uploaded again
