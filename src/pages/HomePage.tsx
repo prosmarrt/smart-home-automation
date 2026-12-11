@@ -116,7 +116,11 @@ export default function HomePage() {
   useEffect(() => {
     if (isAdmin) {
       const loadPendingCount = async () => {
-        setPendingCount(await profileApi.countPending());
+        try {
+          setPendingCount(await profileApi.countPending());
+        } catch {
+          // the badge keeps its last number if the count cannot be read
+        }
       };
       loadPendingCount();
       // Refresh count every 30 seconds when tab is active
