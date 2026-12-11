@@ -10,7 +10,6 @@ import {
   ShieldCheck, 
   FileText, 
   Sparkles,
-  Layers,
   FolderArchive
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';

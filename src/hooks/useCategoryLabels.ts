@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import { categorySettingsApi } from '@/db/api';
-import type { DeviceCategory } from '@/types/types';
 
 import { CATEGORY_LABELS as DEFAULT_LABELS } from '@/utils/categoryLabels';
 

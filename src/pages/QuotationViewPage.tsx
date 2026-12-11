@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import type { Quotation, Room, Device, Payment, PaymentMethod, QuotationLanguage, QuotationVersion, ClientInfo, QuotationStatus, QuotationStatusAudit } from '@/types/types';
-import { Loader2, ArrowLeft, FileText, Home, Package, Calendar, CheckCircle2, DollarSign, FileCheck, Edit2, Trash2, RotateCcw, Languages, History, Eye, Printer, Cloud, FileDown, AlertTriangle, XCircle, User, Save, Check, TrendingUp, Info, ChevronDown, ClipboardList } from 'lucide-react';
+import { Loader2, ArrowLeft, FileText, Home, Package, Calendar, CheckCircle2, DollarSign, FileCheck, Edit2, Trash2, RotateCcw, Languages, History, Eye, Printer, FileDown, AlertTriangle, XCircle, User, Save, Check, TrendingUp, ChevronDown, ClipboardList } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useDevicePriceStatus } from '@/hooks/useDevicePriceStatus';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -32,7 +32,6 @@ import { exportQuotationToExcel, exportQuotationToCSV, exportQuotationToJSON } f
 import { comparePrices, type PriceChange } from '@/utils/priceComparison';
 import QuotationPriceUpdatePanel from '@/components/smart-home/QuotationPriceUpdatePanel';
 import CostAnalysisTab from '@/components/smart-home/CostAnalysisTab';
-import prosmartLogoImage from '/prosmart-logo.png';
 import { printPaymentReceipt } from '@/utils/paymentReceipt';
 import { isInstallationOnly, loadInstallWeightData, lineInstallationAmount, lineInstallationSourceText, lineInstallationProblem } from '@/utils/installationShare';
 import type { InstallWeightData } from '@/utils/installationShare';
@@ -914,8 +913,6 @@ export default function QuotationViewPage() {
     }).format(amount);
   };
 
-  const getStatusBadgeVariant = (_status: string) => 'secondary' as const;
-
   const STATUS_TRANSITIONS: Record<QuotationStatus, QuotationStatus[]> = {
     'Draft':          ['Approved'],
     'Approved':       ['Invoiced', 'Partially Paid', 'Pipeline', 'Declined'],
@@ -1067,8 +1064,6 @@ export default function QuotationViewPage() {
   const rooms = quotation.rooms_data as Room[];
   const devices = quotation.devices_data as Device[];
   const isReadOnly = quotation.is_invoice;
-
-  const categoryDisplayNames: { [key: string]: string } = categoryLabels;
 
   return (
     <div className="container mx-auto p-6 max-w-7xl">

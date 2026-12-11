@@ -155,11 +155,6 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
       'access_point', 'mesh_wifi', 'network_switch', 'repeater', 'cat6_cable'
     ];
 
-    const controlCategories = [
-      'ir_remote', 'central_control', 'control_screen', 'voice_assistant', 'alexa', 'google_nest', 
-      'smart_speaker', 'smart_plug', 'zigbee_hub', 'matter_hub', 'custom_device'
-    ];
-
     // Group devices by category
     const lightingDevices: DeviceWithCosts[] = [];
     const shadingDevices: DeviceWithCosts[] = [];

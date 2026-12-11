@@ -314,12 +314,6 @@ export default function CustomDevicesSection({ rooms, devices, onDevicesChange, 
     }
   };
 
-  const getRoomName = (roomId: string | null) => {
-    if (!roomId) return 'Unassigned';
-    const room = rooms.find(r => r.id === roomId);
-    return room?.name || 'Unknown Room';
-  };
-
   return (
     <div className="space-y-6">
       <Card>

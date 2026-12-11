@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { devicePricesApi, isAdmin, quotationsApi } from '@/db/api';
-import { Save, Trash2, Edit, X, FileSpreadsheet, History, CheckCircle, Printer, RefreshCw, TestTube, Database, TrendingUp, AlertTriangle, Gauge, Tag } from 'lucide-react';
+import { Save, Trash2, Edit, X, FileSpreadsheet, History, CheckCircle, Printer, RefreshCw, TestTube, Database, TrendingUp, Gauge, Tag } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import ExcelImport from './ExcelImport';
 import DatabaseUsageDialog, { type DatabaseUsageView } from './DatabaseUsageDialog';

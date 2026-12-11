@@ -1,28 +1,8 @@
 // Lazy-loading wrapper for PDF export to reduce initial bundle size
-import type { Device, Room, ClientInfo, DiscountType, Payment } from '@/types/types';
+// The options type is the one the export module defines, so the wrapper cannot drift from it.
+import type { PDFExportOptions } from './pdfExport';
 
-interface PDFExportOptions {
-  devices: Device[];
-  rooms: Room[];
-  clientInfo?: ClientInfo;
-  commissioningFee?: number;
-  visitFee?: number;
-  installationFee?: number;
-  vatPercentage?: number;
-  discountType?: DiscountType | null;
-  discountValue?: number;
-  currentVersion?: number;
-  totalPaid?: number;
-  remainingBalance?: number;
-  payments?: Payment[];
-  approvalDate?: string | null;
-  warrantyStartDate?: string | null;
-  warrantyEndDate?: string | null;
-  includeSmartSystemsLogo?: boolean;
-  isInvoice?: boolean;
-  categoryLabels?: Record<string, string>;
-  openInNewTab?: boolean;
-}
+export type { PDFExportOptions } from './pdfExport';
 
 // Lazy load the PDF export module only when needed
 export async function exportToPDF(options: PDFExportOptions): Promise<void> {

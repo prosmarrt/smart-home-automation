@@ -317,7 +317,6 @@ export default function SmartPlugsSection({
             </Button>
           </div>
           {smartPlugs.map(device => {
-            const room = rooms.find(r => r.id === device.room_id);
             return (
               <Card key={device.id}>
                 <CardContent className="pt-6">

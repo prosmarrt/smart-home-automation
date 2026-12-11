@@ -9,7 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
 import type { Room, Device, DevicePrice, Protocol, DeviceCategory, IntercomType } from '@/types/types';
 import { useOptionPrices } from '@/hooks/useOptionPrices';
-import { brandOfRow, brandOptionsFor, brandsFromRows, rowIsBrand } from '@/utils/brands';
+import { brandOfRow, brandsFromRows, rowIsBrand } from '@/utils/brands';
 import { brandKey, canonicalBrand } from '@/utils/priceSheetMap';
 
 interface NetworkingSectionProps {

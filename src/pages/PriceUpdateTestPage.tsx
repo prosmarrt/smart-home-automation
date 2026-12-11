@@ -20,7 +20,6 @@ export default function PriceUpdateTestPage() {
   const { toast } = useToast();
   const [logs, setLogs] = useState<TestLog[]>([]);
   const [testQuotation, setTestQuotation] = useState<Quotation | null>(null);
-  const [testDevicePrice, setTestDevicePrice] = useState<DevicePrice | null>(null);
   const [currentStep, setCurrentStep] = useState(0);
   const [isRunning, setIsRunning] = useState(false);
 
@@ -40,7 +39,6 @@ export default function PriceUpdateTestPage() {
     setLogs([]);
     setCurrentStep(0);
     setTestQuotation(null);
-    setTestDevicePrice(null);
   };
 
   // Step 1: Create a test quotation with specific devices
@@ -143,7 +141,6 @@ export default function PriceUpdateTestPage() {
       };
 
       const updatedPrice = await devicePricesApi.upsert(newPrice);
-      setTestDevicePrice(updatedPrice);
       
       addLog('Step 2', 'success', 'Device price updated successfully', {
         category: updatedPrice.category,

@@ -1,6 +1,6 @@
 import React from 'react';
 import { useBackendKeepAlive } from '@/hooks/useBackendKeepAlive';
-import { Activity, WifiOff, RefreshCw } from 'lucide-react';
+import { WifiOff, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface BackendStatusBadgeProps {

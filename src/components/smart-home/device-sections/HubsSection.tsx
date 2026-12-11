@@ -35,7 +35,6 @@ export default function HubsSection({
   const [unitPrice, setUnitPrice] = useState(0);
   const { toast } = useToast();
 
-  const hubs = devices.filter(d => d.category === 'zigbee_hub' || d.category === 'matter_hub');
   const zigbeeHubs = devices.filter(d => d.category === 'zigbee_hub');
   const matterHubs = devices.filter(d => d.category === 'matter_hub');
 
@@ -198,30 +197,6 @@ export default function HubsSection({
     }
   };
 
-  const handleUpdateRoom = async (id: string, newRoomId: string) => {
-    try {
-      if (isEditMode) {
-        const updatedDevices = devices.map(d => 
-          d.id === id ? { ...d, room_id: newRoomId === 'unassigned' ? null : newRoomId } : d
-        );
-        onDevicesChange(updatedDevices);
-      } else {
-        const updated = await devicesApi.update(id, { room_id: newRoomId === 'unassigned' ? null : newRoomId });
-        onDevicesChange(devices.map(d => d.id === id ? updated : d));
-      }
-      toast({
-        title: 'Success',
-        description: 'Room updated successfully.',
-      });
-    } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to update room.',
-        variant: 'destructive'
-      });
-    }
-  };
-
   const handleQuickAddDevice = async (type: 'zigbee' | 'matter') => {
     try {
       const category: DeviceCategory = type === 'zigbee' ? 'zigbee_hub' : 'matter_hub';
@@ -301,7 +276,6 @@ export default function HubsSection({
         ) : (
           <div className="space-y-3">
             {hubList.map(device => {
-              const room = rooms.find(r => r.id === device.room_id);
               return (
                 <Card key={device.id}>
                   <CardContent className="pt-6">

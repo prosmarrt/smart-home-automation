@@ -95,7 +95,7 @@ const COMPANY_INFO = {
   smartSystemsLogoPath: smartSystemsLogoImage
 };
 
-interface PDFExportOptions {
+export interface PDFExportOptions {
   devices: Device[];
   rooms: Room[];
   clientInfo?: ClientInfo;
@@ -441,10 +441,6 @@ export async function exportToPDF({
 }: PDFExportOptions) {
   const doc = new jsPDF();
   
-  const getLabel = (category: string) => {
-    return categoryLabels[category] || DEFAULT_LABELS[category] || category;
-  };
-
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   let yPosition = 20;

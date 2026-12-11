@@ -31,7 +31,7 @@ export async function comparePrices(
 
   try {
     // Get current prices from device_prices table
-    const { data: currentPrices, error } = await supabase
+    const { data: currentPrices } = await supabase
       .from('device_prices')
       .select('*')
       .gt('updated_at', priceSnapshotDate);

@@ -48,7 +48,6 @@ const EMPTY_FORM = {
 
 export default function ICUDatabaseManager() {
   const [items, setItems] = useState<ICUItem[]>([]);
-  const [settings, setSettings] = useState<ICUSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [showInactive, setShowInactive] = useState(false);
   const [expanded, setExpanded] = useState(true);
@@ -68,7 +67,6 @@ export default function ICUDatabaseManager() {
     try {
       const [its, s] = await Promise.all([icuItemsApi.list(), icuSettingsApi.get()]);
       setItems(its);
-      setSettings(s);
       if (s) setSettingsEdit({ rate: String(s.icu_rate), minimum: String(s.ic_minimum) });
     } catch { toast.error('Failed to load ICU data'); }
     finally { setIsLoading(false); }
@@ -148,8 +146,7 @@ export default function ICUDatabaseManager() {
     if (isNaN(rate) || isNaN(minimum)) return;
     setIsSavingSettings(true);
     try {
-      const updated = await icuSettingsApi.update(rate, minimum);
-      setSettings(updated);
+      await icuSettingsApi.update(rate, minimum);
       toast.success('ICU settings saved');
     } catch { toast.error('Failed to save settings'); }
     finally { setIsSavingSettings(false); }

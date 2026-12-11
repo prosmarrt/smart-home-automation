@@ -6,7 +6,6 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 import { Loader2, RefreshCw, Save, Trash2 } from 'lucide-react';
-import type { DeviceCategory } from '@/types/types';
 
 interface CategoryLabelCustomizerProps {
   open: boolean;

@@ -1463,7 +1463,7 @@ export const quotationsApi = {
         (quotation.status === 'Draft' || quotation.status === 'Approved') &&
         quotation.total_paid === 0) {
       
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('quotations')
         .update({ pending_price_update: true })
         .eq('id', quotationId)

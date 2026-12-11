@@ -212,26 +212,6 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
     return totalServiceFee * ratio;
   };
 
-  const calculateGrandTotal = () => {
-    const devicesSubtotal = calculateDevicesSubtotal();
-    const vatAmount = devicesSubtotal * (vatPercentage / 100);
-    const devicesTotalWithVAT = devicesSubtotal + vatAmount;
-    const servicesTotal = commissioningFee + visitFee + installationFee;
-    const subtotalBeforeDiscount = devicesTotalWithVAT + servicesTotal;
-    
-    // Apply discount
-    let discountAmount = 0;
-    if (discountType && discountValue > 0) {
-      if (discountType === 'percentage') {
-        discountAmount = subtotalBeforeDiscount * (discountValue / 100);
-      } else {
-        discountAmount = discountValue;
-      }
-    }
-    
-    return subtotalBeforeDiscount - discountAmount;
-  };
-
   const getDeviceTypeSummary = (): DeviceTypeSummary[] => {
     const summaryMap = new Map<string, DeviceTypeSummary>();
 

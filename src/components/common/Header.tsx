@@ -29,7 +29,6 @@ const Header: React.FC = () => {
 const HeaderContent: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const { user, profile, isAdmin, signOut } = useAuth();
   const navigation = routes.filter((route) => route.visible !== false);

@@ -12,7 +12,7 @@ import { useAuth } from '@/components/auth/AuthContext';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/db/supabase';
 import { roomsApi, devicesApi, clearAllQuotationData } from '@/db/api';
-import { quotationsApi, clientInfoApi, commissioningInstallationApi } from '@/db/api';
+import { quotationsApi, commissioningInstallationApi } from '@/db/api';
 import { calculateQuotationTotals } from '@/utils/quotationCalculations';
 import { fetchAndComputeICUTotal } from '@/hooks/useICUCalculator';
 import type { Room, Device, Quotation } from '@/types/types';
@@ -595,7 +595,7 @@ export default function HomePage() {
     const saveRooms = override?.rooms ?? rooms;
     const saveDevices = override?.devices ?? devices;
     try {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      const { data: { user } } = await supabase.auth.getUser();
       
       if (!user) {
         toast({

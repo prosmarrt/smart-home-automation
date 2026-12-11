@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { profileApi, authApi } from '@/db/api';
+import { profileApi } from '@/db/api';
 import { supabase } from '@/db/supabase';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
