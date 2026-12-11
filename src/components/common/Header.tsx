@@ -33,6 +33,14 @@ const HeaderContent: React.FC = () => {
   const { user, profile, isAdmin, signOut } = useAuth();
   const navigation = routes.filter((route) => route.visible !== false);
 
+  const loadPendingCount = async () => {
+    try {
+      setPendingCount(await profileApi.countPending());
+    } catch (error) {
+      console.error('Failed to load pending count:', error);
+    }
+  };
+
   // CRITICAL: All hooks must be called before any conditional returns
   useEffect(() => {
     if (isAdmin) {
@@ -51,16 +59,6 @@ const HeaderContent: React.FC = () => {
   if (!user) {
     return null;
   }
-
-  const loadPendingCount = async () => {
-    try {
-      const profiles = await profileApi.getAllProfiles();
-      const pending = profiles.filter(p => !p.approved).length;
-      setPendingCount(pending);
-    } catch (error) {
-      console.error('Failed to load pending count:', error);
-    }
-  };
 
   const handleSignOut = async () => {
     await signOut();

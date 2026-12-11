@@ -761,6 +761,19 @@ export const profileApi = {
     });
   },
 
+  /** How many accounts are waiting for approval. The header badge and the home page both show it. */
+  async countPending(): Promise<number> {
+    return withRetry(async () => {
+      const { count, error } = await supabase
+        .from('profiles')
+        .select('id', { count: 'exact', head: true })
+        .eq('approved', false);
+
+      if (error) throw error;
+      return count ?? 0;
+    });
+  },
+
   async getAllProfiles(): Promise<Profile[]> {
     return withRetry(async () => {
       const { data, error } = await supabase

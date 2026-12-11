@@ -12,7 +12,7 @@ import { useAuth } from '@/components/auth/AuthContext';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/db/supabase';
 import { roomsApi, devicesApi, clearAllQuotationData } from '@/db/api';
-import { quotationsApi, commissioningInstallationApi } from '@/db/api';
+import { quotationsApi, commissioningInstallationApi, profileApi } from '@/db/api';
 import { calculateQuotationTotals } from '@/utils/quotationCalculations';
 import { fetchAndComputeICUTotal } from '@/hooks/useICUCalculator';
 import type { Room, Device, Quotation } from '@/types/types';
@@ -116,11 +116,7 @@ export default function HomePage() {
   useEffect(() => {
     if (isAdmin) {
       const loadPendingCount = async () => {
-        const { count } = await supabase
-          .from('profiles')
-          .select('id', { count: 'exact', head: true })
-          .eq('approved', false);
-        setPendingCount(count || 0);
+        setPendingCount(await profileApi.countPending());
       };
       loadPendingCount();
       // Refresh count every 30 seconds when tab is active
