@@ -306,7 +306,7 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
                   <span className="font-medium">{d.device_name || d.custom_name || getLabel(d.category)}</span>
                   {' — '}
                   {getLabel(d.category)}, qty {getEffectiveQuantity(d)},{' '}
-                  {isInstallationOnly(d) ? 'installation only, no equipment price' : `EGP ${formatEGP(d.unit_price)}`}
+                  {isInstallationOnly(d) ? 'installation only, no equipment price' : formatEGP(d.unit_price)}
                   {lineInstallationProblem(d, weightData) && (
                     <span className="block text-[13px] leading-snug">
                       {lineInstallationProblem(d, weightData)?.fix}
@@ -377,7 +377,7 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
                               : device.lineInstallation > 0
                               ? (
                                 <div>
-                                  <div>EGP {formatEGP(device.lineInstallation)}</div>
+                                  <div>{formatEGP(device.lineInstallation)}</div>
                                   <div className="text-[11px] font-normal italic text-muted-foreground">
                                     Installation, {device.lineInstallationSource}
                                   </div>
