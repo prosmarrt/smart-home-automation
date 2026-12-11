@@ -9,7 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { devicesApi, devicePricesApi } from '@/db/api';
 import type { Room, Device, Protocol, DevicePrice, IntercomType } from '@/types/types';
-import { brandOfRow } from '@/utils/brands';
+import { brandOfRow, withDeviceBrand } from '@/utils/brands';
 import { typeLabel } from '@/hooks/useDeviceTypes';
 
 interface IRRemotesSectionProps {
@@ -429,7 +429,7 @@ export default function IRRemotesSection({ rooms, devices, onDevicesChange, defa
                           <span className="text-primary font-semibold">{device.quantity}</span>
                         </div>
                         <div>
-                          <h4 className="font-semibold text-foreground">IR Remote Controller</h4>
+                          <h4 className="font-semibold text-foreground">{withDeviceBrand(device, device.device_name || 'IR Remote Controller')}</h4>
                           <p className="text-sm text-muted-foreground">
                             {device.protocol?.toUpperCase()} • EGP {device.unit_price.toFixed(2)} each
                           </p>

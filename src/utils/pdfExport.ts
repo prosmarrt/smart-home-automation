@@ -77,6 +77,7 @@
  */
 
 import { typeSuffix } from '@/utils/deviceTypeText';
+import { brandForLine } from '@/utils/brands';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { loadInstallWeightData, makeWeightOf, isInstallationOnly, installationOnlyLabel } from '@/utils/installationShare';
@@ -238,9 +239,10 @@ function getDeviceLabel(device: Device, rooms: Room[], categoryLabels: Record<st
     parts.push(device.device_name);
   }
   
-  // Add brand if available
-  if (device.brand) {
-    parts.push(device.brand);
+  // The brand he picked. A device saved before its picker recorded the brand carries it in its name, which is read here.
+  const brand = brandForLine(device, [device.device_name, device.model].filter(Boolean).join(' '));
+  if (brand) {
+    parts.push(brand);
   }
   
   // Add model if available

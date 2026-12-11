@@ -35,6 +35,7 @@ import CostAnalysisTab from '@/components/smart-home/CostAnalysisTab';
 import prosmartLogoImage from '/prosmart-logo.png';
 import { printPaymentReceipt } from '@/utils/paymentReceipt';
 import { isInstallationOnly } from '@/utils/installationShare';
+import { brandForLine } from '@/utils/brands';
 
 export default function QuotationViewPage() {
   const { id } = useParams<{ id: string }>();
@@ -966,9 +967,10 @@ export default function QuotationViewPage() {
       parts.push(device.device_name);
     }
     
-    // Add brand if available
-    if (device.brand) {
-      parts.push(device.brand);
+    // The brand he picked. A device saved before its picker recorded the brand carries it in its name.
+    const brand = brandForLine(device, [device.device_name, device.model].filter(Boolean).join(' '));
+    if (brand) {
+      parts.push(brand);
     }
     
     // Add model if available

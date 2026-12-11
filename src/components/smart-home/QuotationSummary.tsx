@@ -7,6 +7,7 @@ import { FileDown, FileSpreadsheet } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { exportToPDF, exportBriefToPDF } from '@/utils/pdfExportLazy';
 import { exportDevicesToExcel } from '@/utils/excelExport';
+import { withDeviceBrand } from '@/utils/brands';
 import { supabase } from '@/db/supabase';
 import { getUserId } from '@/db/api';
 import type { Room, Device, ClientInfo, Quotation } from '@/types/types';
@@ -127,7 +128,7 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
   };
 
   const getDeviceLabel = (device: Device) => {
-    if (device.device_name) return device.device_name;
+    if (device.device_name) return withDeviceBrand(device, device.device_name);
     
     let label = getLabel(device.category);
     
@@ -156,7 +157,8 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
     else if (device.category === 'cat6_cable') label = `${getLabel('cat6_cable')} (${device.cable_length || device.quantity}m)`;
     else if (device.category === 'custom_device') label = device.custom_name || getLabel('custom_device');
     
-    return label;
+    // the brand he picked is part of the device line, the same way the PDFs print it
+    return withDeviceBrand(device, label);
   };
 
   // "1 Gang · Flat": the gang of a switch and the Type chosen from the price list

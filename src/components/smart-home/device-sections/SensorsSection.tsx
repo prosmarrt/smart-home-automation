@@ -1,6 +1,6 @@
 import { useBrands } from '@/hooks/useBrands';
 import { withExtraBrands } from '@/utils/deviceBrands';
-import { brandOfRow, brandOptionsFor } from '@/utils/brands';
+import { brandOfRow, brandOptionsFor, withDeviceBrand } from '@/utils/brands';
 import { useState, useEffect } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -200,7 +200,11 @@ export default function SensorsSection({ rooms, devices, onDevicesChange, defaul
         protocol,
         quantity,
         unit_price: unitPrice,
-        vat_rate: 0
+        vat_rate: 0,
+        brand: (brand && brand !== 'none') ? brand : undefined,
+        model: model || undefined,
+        custom_description: description || undefined,
+        intercom_type: pickedSensorRow?.intercom_type ? pickedSensorRow.intercom_type : undefined
       ,
           device_name: undefined,
           
@@ -565,7 +569,7 @@ export default function SensorsSection({ rooms, devices, onDevicesChange, defaul
                           <span className="text-chart-2 font-semibold">{device.quantity}</span>
                         </div>
                         <div>
-                          <h4 className="font-semibold text-foreground">{getSensorLabel(device)}</h4>
+                          <h4 className="font-semibold text-foreground">{withDeviceBrand(device, device.device_name || getSensorLabel(device))}</h4>
                           <p className="text-sm text-muted-foreground">
                             {device.protocol?.toUpperCase()} • EGP {device.unit_price.toFixed(2)} each
                             {device.custom_description ? ` • ${device.custom_description}` : ''}

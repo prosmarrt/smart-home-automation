@@ -1,6 +1,6 @@
 import { useBrands } from '@/hooks/useBrands';
 import { withExtraBrands } from '@/utils/deviceBrands';
-import { brandOfRow, brandOptionsFor, rowIsBrand } from '@/utils/brands';
+import { brandOfRow, brandOptionsFor, rowIsBrand, withDeviceBrand } from '@/utils/brands';
 import { useState, useEffect } from 'react';
 import { Plus, Trash2, Blinds } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -899,7 +899,7 @@ export default function ShadingSection({ rooms, devices, onDevicesChange, defaul
                         ) : (
                           <div className="flex items-center gap-2">
                             <h4 className="font-semibold text-foreground">
-                              {getDeviceLabel(device)}
+                              {withDeviceBrand(device, getDeviceLabel(device))}
                             </h4>
                             <Button size="sm" variant="ghost" onClick={() => startEditing(device)}>
                               <Blinds className="w-3 h-3" />

@@ -1,6 +1,6 @@
 import { useBrands } from '@/hooks/useBrands';
 import { withExtraBrands } from '@/utils/deviceBrands';
-import { brandOptionsFor, rowIsBrand } from '@/utils/brands';
+import { brandOptionsFor, rowIsBrand, withDeviceBrand } from '@/utils/brands';
 import { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, Check, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -608,7 +608,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
                         ) : (
                           <div className="flex items-center gap-2">
                             <h4 className="font-semibold text-foreground">
-                              {device.device_name || getSwitchLabel(device)}
+                              {withDeviceBrand(device, device.device_name || getSwitchLabel(device))}
                             </h4>
                             <Button size="sm" variant="ghost" onClick={() => startEditing(device)}>
                               <Edit2 className="w-3 h-3" />

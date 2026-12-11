@@ -44,3 +44,45 @@ export const rowIsBrand = (r: BrandRow, brand: string): boolean =>
 /** The rows of one brand, for narrowing a model / type dropdown to it. */
 export const rowsOfBrand = <T extends BrandRow>(rows: T[], brand: string): T[] =>
   brand && brand !== 'none' ? rows.filter((r) => rowIsBrand(r, brand)) : rows;
+
+/** A device as the brand helpers need it: the brand the picker saved, and the text an older device kept it in. */
+export type BrandedDevice = {
+  brand?: unknown;
+  device_name?: unknown;
+  model?: unknown;
+  custom_name?: unknown;
+  config?: unknown;
+};
+
+/** Values a dropdown can hold that are not a brand, so they never go on a device line. */
+const NOT_A_BRAND = new Set(['other', 'none', 'custom', 'clientsupplied', 'client', 'generic', 'unknown']);
+
+const usableBrand = (raw: unknown): string => {
+  const b = canonicalBrand(raw);
+  return b && !NOT_A_BRAND.has(brandKey(b)) ? b : '';
+};
+
+/**
+ * The brand saved on a device. A device added before its picker recorded the brand keeps it only inside its name or
+ * model, so that text is read as a fallback. A device with no brand anywhere returns ''.
+ */
+export function deviceBrandOf(device: BrandedDevice): string {
+  const own = usableBrand(device.brand);
+  if (own) return own;
+  const inConfig = usableBrand((device.config as { brand?: unknown } | null | undefined)?.brand);
+  if (inConfig) return inConfig;
+  return brandFromText([device.device_name, device.model, device.custom_name].filter(Boolean).join(' '));
+}
+
+/** The brand to show on a device line: nothing when the line already names it. */
+export function brandForLine(device: BrandedDevice, line: string): string {
+  const brand = deviceBrandOf(device);
+  if (!brand) return '';
+  return brandKey(line).includes(brandKey(brand)) ? '' : brand;
+}
+
+/** A device line with its brand: "Mini Light Switch 1G - Tenda". */
+export function withDeviceBrand(device: BrandedDevice, line: string): string {
+  const brand = brandForLine(device, line);
+  return brand ? `${line} - ${brand}` : line;
+}

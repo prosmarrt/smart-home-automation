@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import type { Device } from '@/types/types';
+import { withDeviceBrand } from '@/utils/brands';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 import { useICUCalculator } from '@/hooks/useICUCalculator';
 
@@ -53,9 +54,8 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
   const noRuleDevices = weightLoaded ? devicesWithoutICURule(devices, weightData) : [];
 
   const getDeviceLabel = (device: Device): string => {
-    if (device.device_name) return device.device_name;
-    
-    return getLabel(device.category); // gang and type are in the Notes column
+    const label = device.device_name || getLabel(device.category); // gang and type are in the Notes column
+    return withDeviceBrand(device, label);
   };
 
   const getDeviceNotes = (device: Device): string => {
@@ -79,24 +79,6 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
     
     if (device.camera_type) {
       notes.push(`${device.camera_type === 'indoor' ? 'Indoor' : 'Outdoor'}`);
-    }
-
-    if (device.brand) {
-      // Format brand labels properly - show custom brands as-is
-      const getBrandLabel = (brand: string) => {
-        const labels: Record<string, string> = {
-          lezn: 'LEZN',
-          philips: 'PHILIPS',
-          emaks_prime: 'EMAKS PRIME',
-          other: 'OTHER',
-          ezvis: 'Ezvis',
-          tapo: 'Tapo',
-          tenda: 'Tenda',
-        };
-        // If brand is in the predefined list, use the label; otherwise use the brand as-is (custom brand)
-        return labels[brand] || brand;
-      };
-      notes.push(`Brand: ${getBrandLabel(device.brand)}`);
     }
 
     if (device.model) {

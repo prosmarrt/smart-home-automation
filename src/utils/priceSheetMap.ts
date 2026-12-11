@@ -120,6 +120,9 @@ const BRAND_SPELLINGS: Array<[string, string]> = [
   ['unv', 'Uniview'],
   ['uniview', 'Uniview'],
   ['reolink', 'Reolink'],
+  ['lezn', 'LEZN'],
+  ['philips', 'PHILIPS'],
+  ['emaksprime', 'EMAKS PRIME'],
 ];
 
 /** "avatto" / "AVATTO" / "Avatto" -> "Avatto"; a brand the app does not know is kept as the sheet wrote it. */

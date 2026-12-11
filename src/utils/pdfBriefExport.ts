@@ -15,6 +15,7 @@ import type { Device, Room, ClientInfo } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
 import smartSystemsLogoImage from '/smart-systems-logo-transparent.png';
 import { isInstallationOnly, INSTALLATION_ONLY_TEXT } from '@/utils/installationShare';
+import { withDeviceBrand } from '@/utils/brands';
 
 export interface BriefPDFOptions {
   devices: Device[];
@@ -113,7 +114,7 @@ function baseDeviceLabel(device: Device, extraLabels: Record<string, string> = {
 
   // Custom device — use custom name
   if (device.category === 'custom_device') {
-    return device.custom_name || 'Custom Device';
+    return withDeviceBrand(device, device.custom_name || 'Custom Device');
   }
 
   // Client-supplied device: the line carries installation only
@@ -128,7 +129,8 @@ function baseDeviceLabel(device: Device, extraLabels: Record<string, string> = {
     if (device.gang && ['mini_switch', 'mini_shutter_switch', 'touch_switch', 'touch_shutter_switch', 'shutter_switch', 'smart_shutter_switch'].includes(device.category)) {
       base += ` ${device.gang}G`;
     }
-    return base;
+    if (device.model) base += ` ${device.model}`;
+    return withDeviceBrand(device, base);
   }
 
   let label = getL(device.category);
@@ -158,7 +160,7 @@ function baseDeviceLabel(device: Device, extraLabels: Record<string, string> = {
     label = `${getL('cat6_cable')} (${device.cable_length}m)`;
   }
 
-  if (device.brand) label += ` — ${device.brand}`;
+  label = withDeviceBrand(device, label);
   if (device.model) label += ` ${device.model}`;
 
   return label.trim();

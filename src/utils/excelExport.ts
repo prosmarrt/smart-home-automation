@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { Device, Room, ClientInfo, DiscountType } from '@/types/types';
 import { isInstallationOnly } from '@/utils/installationShare';
+import { withDeviceBrand } from '@/utils/brands';
 
 const DEFAULT_LABELS: Record<string, string> = {
   mini_switch: 'Mini Light Switch',
@@ -113,7 +114,7 @@ export function exportDevicesToExcel({
       }
     }
     
-    return details;
+    return withDeviceBrand(device, details);
   };
 
   const exportData = devices.map(device => {
