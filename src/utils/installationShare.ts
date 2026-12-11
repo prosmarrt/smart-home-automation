@@ -24,7 +24,7 @@ export async function loadInstallWeightData(): Promise<InstallWeightData> {
   }
 }
 
-function matchItem(device: Device, items: ICUItem[]): ICUItem | undefined {
+export function matchItem(device: Device, items: ICUItem[]): ICUItem | undefined {
   let best: ICUItem | undefined;
   let bestScore = -1;
   for (const it of items) {
@@ -35,6 +35,19 @@ function matchItem(device: Device, items: ICUItem[]): ICUItem | undefined {
     if (score > bestScore) { best = it; bestScore = score; }
   }
   return best;
+}
+
+// True when the device carries installation and the ICU list has a rule for it.
+// Items that never carry installation (hard disk, memory card) need no rule.
+export function hasICURule(device: Device, data: InstallWeightData): boolean {
+  if (!carriesInstallation(device.category)) return true;
+  return matchItem(device, data.items) !== undefined;
+}
+
+// The devices that need installation but have no matching ICU rule. They carry zero installation
+// until the rule is added, so the app shows them to whoever builds the quotation.
+export function devicesWithoutICURule(devices: Device[], data: InstallWeightData): Device[] {
+  return devices.filter((d) => carriesInstallation(d.category) && !matchItem(d, data.items));
 }
 
 // Installation weight of a device: ICU value x quantity (a fixed-price item counts as price / ICU rate).
@@ -50,14 +63,8 @@ export function installWeight(device: Device, data: InstallWeightData): number {
   return units * qty;
 }
 
-// Weight used for splitting. If the ICU list gives nothing at all (no list, or nothing matches),
-// fall back to price over the items that carry installation, so the fee is still shown somewhere.
-export function makeWeightOf(devices: Device[], data: InstallWeightData): (d: Device) => number {
-  const total = devices.reduce((s, d) => s + installWeight(d, data), 0);
-  if (total > 0) return (d) => installWeight(d, data);
-  return (d) => {
-    if (!carriesInstallation(d.category)) return 0;
-    const qty = d.category === 'cat6_cable' && d.cable_length ? d.cable_length : d.quantity;
-    return d.unit_price * qty;
-  };
+// Weight used for splitting the installation / service fee across items and rooms: ICU units x quantity.
+// A device with no matching ICU rule carries 0. Never falls back to device price.
+export function makeWeightOf(_devices: Device[], data: InstallWeightData): (d: Device) => number {
+  return (d) => installWeight(d, data);
 }

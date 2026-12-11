@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { loadInstallWeightData, makeWeightOf } from '@/utils/installationShare';
+import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule, hasICURule } from '@/utils/installationShare';
 import type { InstallWeightData } from '@/utils/installationShare';
+import { AlertCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Separator } from '@/components/ui/separator';
@@ -22,6 +23,7 @@ interface DeviceWithCosts {
   installationCost: number;
   totalPrice: number;
   notes: string;
+  noICURule: boolean;
 }
 
 interface CategoryBreakdown {
@@ -39,12 +41,15 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
 
   // the installation fee is split by installation units (ICU), not by price
   const [weightData, setWeightData] = useState<InstallWeightData>({ items: [], rate: 0 });
+  const [weightLoaded, setWeightLoaded] = useState(false);
   useEffect(() => {
     let live = true;
-    loadInstallWeightData().then((d) => { if (live) setWeightData(d); });
+    loadInstallWeightData().then((d) => { if (live) { setWeightData(d); setWeightLoaded(true); } });
     return () => { live = false; };
   }, []);
   const weightOf = makeWeightOf(devices, weightData);
+  // Items that need installation but have no ICU rule carry no installation, so they are listed for the user to fix.
+  const noRuleDevices = weightLoaded ? devicesWithoutICURule(devices, weightData) : [];
 
   const getDeviceLabel = (device: Device): string => {
     if (device.device_name) return device.device_name;
@@ -176,7 +181,8 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
         unitPrice: device.unit_price,
         installationCost,
         totalPrice,
-        notes: getDeviceNotes(device)
+        notes: getDeviceNotes(device),
+        noICURule: weightLoaded && !hasICURule(device, weightData)
       };
 
       // Check if device name contains "camera" (case-insensitive)
@@ -288,6 +294,32 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
 
   return (
     <div className="space-y-6">
+      {noRuleDevices.length > 0 && (
+        <Card className="border-amber-400 bg-amber-50 dark:bg-amber-950/30">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base flex items-center gap-2 text-amber-800 dark:text-amber-300">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              {noRuleDevices.length} item{noRuleDevices.length === 1 ? '' : 's'} have no ICU rule, so they carry no installation
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-amber-800 dark:text-amber-300 space-y-2">
+            <p>
+              The service fee is split by ICU units only. These items get 0 installation until you add their row to the ICU table
+              (Installation &amp; Commissioning Database):
+            </p>
+            <ul className="list-disc pl-5 space-y-0.5">
+              {noRuleDevices.map((d, i) => (
+                <li key={`${d.id}-${i}`}>
+                  <span className="font-medium">{d.device_name || d.custom_name || getLabel(d.category)}</span>
+                  {' — '}
+                  {getLabel(d.category)}, qty {getEffectiveQuantity(d)}, EGP {formatCurrency(d.unit_price)}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle>Device Pricing Breakdown</CardTitle>
@@ -323,7 +355,13 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
                         <TableCell className="font-medium">{device.label}</TableCell>
                         <TableCell className="text-center">{device.quantity}</TableCell>
                         <TableCell className="text-right">{formatCurrency(device.unitPrice)}</TableCell>
-                        <TableCell className="text-right">{formatCurrency(device.installationCost)}</TableCell>
+                        <TableCell className="text-right">
+                          {device.noICURule ? (
+                            <span className="text-amber-600 dark:text-amber-400 text-xs font-medium">No ICU rule</span>
+                          ) : (
+                            formatCurrency(device.installationCost)
+                          )}
+                        </TableCell>
                         <TableCell className="text-right font-medium">
                           {formatCurrency(device.totalPrice)}
                         </TableCell>

@@ -56,7 +56,9 @@ export default function ICUCalculatorPanel({
     onTotalChange(calc.finalTotal);
   }, [calc.finalTotal, onTotalChange]);
 
-  const unmatchedCount = calc.lines.filter(l => !l.isMatched && l.quantity > 0).length;
+  const unmatchedLines = calc.lines.filter(l => !l.isMatched && l.quantity > 0);
+  const unmatchedCount = unmatchedLines.length;
+  const unmatchedNames = Array.from(new Set(unmatchedLines.map(l => l.label)));
 
   return (
     <Card className="border-primary/20">
@@ -143,10 +145,13 @@ export default function ICUCalculatorPanel({
 
         {/* ── Unmatched warning ── */}
         {unmatchedCount > 0 && (
-          <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-md px-3 py-2">
-            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-            {unmatchedCount} device type{unmatchedCount !== 1 ? 's' : ''} have no ICU rule and contribute EGP 0.
-            Add rules in the ICU Database panel.
+          <div className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-md px-3 py-2">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+            <span>
+              {unmatchedCount} device type{unmatchedCount !== 1 ? 's' : ''} have no ICU rule and contribute EGP 0, so they carry no installation in the split:{' '}
+              <span className="font-medium">{unmatchedNames.join(', ')}</span>.
+              Add their rows in the ICU Database panel.
+            </span>
           </div>
         )}
 
