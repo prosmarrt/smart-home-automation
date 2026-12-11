@@ -80,7 +80,7 @@ import { typeSuffix } from '@/utils/deviceTypeText';
 import { brandForLine } from '@/utils/brands';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { loadInstallWeightData, makeWeightOf, isInstallationOnly, installationOnlyLabel } from '@/utils/installationShare';
+import { loadInstallWeightData, makeWeightOf, isInstallationOnly, installationOnlyLabel, directInstallationPrice } from '@/utils/installationShare';
 import { drawQuotationNote } from '@/utils/quotationNote';
 import type { Device, Room, ClientInfo, DiscountType, Payment } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
@@ -619,6 +619,26 @@ export async function exportToPDF({
         installationOnly ? '-' : `${vatPercentage}%`,
         installationOnly ? '-' : `EGP ${formatCurrency(deviceTotal)}`
       ]);
+
+      // Installation-only line: the client sees the installation charged for that line
+      if (installationOnly) {
+        const direct = directInstallationPrice(device);
+        if (direct !== null) {
+          tableData.push([
+            {
+              content: `Installation for this line: EGP ${formatCurrency(direct)}`,
+              colSpan: 7,
+              styles: {
+                fontSize: 8,
+                textColor: [100, 100, 100],
+                fontStyle: 'italic',
+                fillColor: [250, 250, 250],
+                cellPadding: { top: 2, right: 4, bottom: 2, left: 8 }
+              }
+            }
+          ]);
+        }
+      }
 
       // Add installation note if exists
       if (device.installation_note && device.installation_note.trim()) {

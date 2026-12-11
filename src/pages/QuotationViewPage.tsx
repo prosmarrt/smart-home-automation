@@ -34,7 +34,7 @@ import QuotationPriceUpdatePanel from '@/components/smart-home/QuotationPriceUpd
 import CostAnalysisTab from '@/components/smart-home/CostAnalysisTab';
 import prosmartLogoImage from '/prosmart-logo.png';
 import { printPaymentReceipt } from '@/utils/paymentReceipt';
-import { isInstallationOnly } from '@/utils/installationShare';
+import { isInstallationOnly, directInstallationPrice } from '@/utils/installationShare';
 import { brandForLine } from '@/utils/brands';
 
 export default function QuotationViewPage() {
@@ -1832,7 +1832,9 @@ export default function QuotationViewPage() {
                                   className="h-8 w-28 ml-auto"
                                 />
                               ) : installationOnly ? (
-                                <span className="text-xs italic text-muted-foreground">Installation only</span>
+                                <span className="text-xs italic text-muted-foreground">
+                                  Installation only · {directInstallationPrice(device) !== null ? `EGP ${(directInstallationPrice(device) as number).toFixed(2)}` : 'ICU rule'}
+                                </span>
                               ) : (
                                 <div className="flex items-center justify-end gap-1.5">
                                   <span>{formatCurrency(device.unit_price || 0)}</span>
@@ -2605,7 +2607,9 @@ export default function QuotationViewPage() {
                                 <TableCell className="text-right">{device.quantity || 1}</TableCell>
                                 <TableCell className="text-right">
                                   {installationOnly
-                                    ? <span className="text-xs italic text-muted-foreground">Installation only</span>
+                                    ? <span className="text-xs italic text-muted-foreground">
+                                        Installation only · {directInstallationPrice(device) !== null ? `EGP ${(directInstallationPrice(device) as number).toFixed(2)}` : 'ICU rule'}
+                                      </span>
                                     : formatCurrency(device.unit_price || 0)}
                                 </TableCell>
                                 <TableCell className="text-right">{installationOnly ? '—' : `${device.vat_rate || 0}%`}</TableCell>

@@ -15,7 +15,7 @@ import type { ClientInfoSectionRef } from './ClientInfoSection';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 import { typeLabel } from '@/hooks/useDeviceTypes';
 import ICUCalculatorPanel from '@/components/smart-home/ICUCalculatorPanel';
-import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule, isInstallationOnly, installationOnlyLabel } from '@/utils/installationShare';
+import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule, isInstallationOnly, installationOnlyLabel, directInstallationPrice } from '@/utils/installationShare';
 import type { InstallWeightData } from '@/utils/installationShare';
 
 
@@ -594,7 +594,7 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
                           <TableCell className="text-center">{displayQty}</TableCell>
                           <TableCell className="text-right">
                             {installationOnly
-                              ? <span className="text-xs italic text-muted-foreground">Installation only</span>
+                              ? <span className="text-xs italic text-muted-foreground">Installation only · {directInstallationPrice(device) !== null ? `EGP ${(directInstallationPrice(device) as number).toFixed(2)}` : 'ICU rule'}</span>
                               : `EGP ${device.unit_price.toFixed(2)}`}
                           </TableCell>
                           <TableCell className="text-right">{installationOnly ? '—' : `EGP ${subtotal.toFixed(2)}`}</TableCell>

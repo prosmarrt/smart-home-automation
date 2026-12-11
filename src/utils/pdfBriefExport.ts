@@ -14,7 +14,7 @@ import autoTable from 'jspdf-autotable';
 import type { Device, Room, ClientInfo } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
 import smartSystemsLogoImage from '/smart-systems-logo-transparent.png';
-import { isInstallationOnly, INSTALLATION_ONLY_TEXT } from '@/utils/installationShare';
+import { isInstallationOnly, INSTALLATION_ONLY_TEXT, directInstallationPrice } from '@/utils/installationShare';
 import { withDeviceBrand } from '@/utils/brands';
 
 export interface BriefPDFOptions {
@@ -120,7 +120,10 @@ function baseDeviceLabel(device: Device, extraLabels: Record<string, string> = {
   // Client-supplied device: the line carries installation only
   if (isInstallationOnly(device)) {
     const base = device.device_name || getL(device.category);
-    return `${base} — ${INSTALLATION_ONLY_TEXT} (client supplies the lock)`;
+    const direct = directInstallationPrice(device);
+    // The amount typed on the line is the installation it carries, so the client sees it here
+    const installation = direct !== null ? ` · installation EGP ${direct.toFixed(2)}` : '';
+    return `${base} — ${INSTALLATION_ONLY_TEXT} (client supplies the lock)${installation}`;
   }
 
   // Device with explicit name

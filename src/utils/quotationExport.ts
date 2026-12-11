@@ -1,7 +1,7 @@
 import { typeSuffix } from '@/utils/deviceTypeText';
 import * as XLSX from 'xlsx-js-style';
 import type { Quotation, Device, Room, Payment } from '@/types/types';
-import { isInstallationOnly, INSTALLATION_ONLY_TEXT } from '@/utils/installationShare';
+import { isInstallationOnly, INSTALLATION_ONLY_TEXT, directInstallationPrice } from '@/utils/installationShare';
 
 const DEFAULT_LABELS: Record<string, string> = {
   mini_switch: 'Mini Light Switch',
@@ -240,6 +240,9 @@ export function exportQuotationToExcel(quotation: Quotation, payments: Payment[]
     'Quantity': device.quantity,
     'Unit Price (EGP)': isInstallationOnly(device) ? INSTALLATION_ONLY_TEXT : (device.unit_price?.toFixed(2) || '0.00'),
     'Total Price (EGP)': ((device.unit_price || 0) * (device.quantity || 1)).toFixed(2),
+    'Installation (EGP)': isInstallationOnly(device)
+      ? (directInstallationPrice(device) !== null ? (directInstallationPrice(device) as number).toFixed(2) : 'From the ICU rule')
+      : '',
     'Installation Note': device.installation_note || '',
     'Description': device.custom_description || '',
   }));
@@ -252,14 +255,15 @@ export function exportQuotationToExcel(quotation: Quotation, payments: Payment[]
     { wch: 10 },
     { wch: 18 },
     { wch: 18 },
+    { wch: 20 },
     { wch: 50 },
     { wch: 40 }
   ];
   
   // Apply styling to Devices sheet
-  applyHeaderStyle(wsDevices, ['A1', 'B1', 'C1', 'D1', 'E1', 'F1', 'G1', 'H1']);
+  applyHeaderStyle(wsDevices, ['A1', 'B1', 'C1', 'D1', 'E1', 'F1', 'G1', 'H1', 'I1']);
   if (devices.length > 0) {
-    applyDataStyle(wsDevices, `A2:H${devices.length + 1}`);
+    applyDataStyle(wsDevices, `A2:I${devices.length + 1}`);
   }
   
   XLSX.utils.book_append_sheet(wb, wsDevices, 'Devices');
@@ -366,7 +370,7 @@ export function exportQuotationToCSV(quotation: Quotation, payments: Payment[] =
 
   // Devices section
   csvContent += 'DEVICES\n';
-  csvContent += 'Device Name,Room,Protocol,Quantity,Unit Price (EGP),Total Price (EGP),Description\n';
+  csvContent += 'Device Name,Room,Protocol,Quantity,Unit Price (EGP),Total Price (EGP),Installation (EGP),Description\n';
   devices.forEach(device => {
     const parts: string[] = [];
     if (device.device_name) parts.push(device.device_name);
@@ -380,8 +384,11 @@ export function exportQuotationToCSV(quotation: Quotation, payments: Payment[] =
     const unitPrice = isInstallationOnly(device) ? INSTALLATION_ONLY_TEXT : (device.unit_price || 0).toFixed(2);
     const totalPrice = ((device.unit_price || 0) * quantity).toFixed(2);
     const description = (device.custom_description || '').replace(/,/g, ';');
+    const installation = isInstallationOnly(device)
+      ? (directInstallationPrice(device) !== null ? (directInstallationPrice(device) as number).toFixed(2) : 'From the ICU rule')
+      : '';
     
-    csvContent += `${deviceName},${roomName},${protocol},${quantity},${unitPrice},${totalPrice},${description}\n`;
+    csvContent += `${deviceName},${roomName},${protocol},${quantity},${unitPrice},${totalPrice},${installation},${description}\n`;
   });
   csvContent += '\n';
 

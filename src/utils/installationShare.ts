@@ -25,42 +25,52 @@ export async function loadInstallWeightData(): Promise<InstallWeightData> {
 }
 
 export function matchItem(device: Device, items: ICUItem[]): ICUItem | undefined {
+  // The ICU rule's switch type may be carried on the device itself or in its config (the ICU
+  // calculator reads it from the config), so accept both.
+  const deviceSwitchType = (device.config?.switch_type as string | undefined) ?? device.switch_type ?? null;
   let best: ICUItem | undefined;
   let bestScore = -1;
   for (const it of items) {
     if (it.device_category !== device.category) continue;
     if (it.gang && String(it.gang) !== String(device.gang ?? '')) continue;
-    if (it.switch_type && String(it.switch_type) !== String(device.switch_type ?? '')) continue;
+    if (it.switch_type && String(it.switch_type) !== String(deviceSwitchType ?? '')) continue;
     const score = (it.gang ? 1 : 0) + (it.switch_type ? 1 : 0);
     if (score > bestScore) { best = it; bestScore = score; }
   }
   return best;
 }
 
-// True when the device carries installation and the ICU list has a rule for it.
-// Items that never carry installation (hard disk, memory card) need no rule.
+// True when the device carries installation and its installation is settled: either an amount typed
+// on the line, or an ICU rule for it. Items that never carry installation (hard disk, memory card)
+// need no rule.
 export function hasICURule(device: Device, data: InstallWeightData): boolean {
   if (!carriesInstallation(device.category)) return true;
+  if (directInstallationPrice(device) !== null) return true;
   return matchItem(device, data.items) !== undefined;
 }
 
 // The devices that need installation but have no matching ICU rule. They carry zero installation
-// until the rule is added, so the app shows them to whoever builds the quotation.
+// until the rule is added, so the app shows them to whoever builds the quotation. A line with an
+// amount typed on it is settled, so it is not listed.
 export function devicesWithoutICURule(devices: Device[], data: InstallWeightData): Device[] {
-  return devices.filter((d) => carriesInstallation(d.category) && !matchItem(d, data.items));
+  return devices.filter((d) => carriesInstallation(d.category) && directInstallationPrice(d) === null && !matchItem(d, data.items));
 }
 
-// Installation weight of a device: ICU value x quantity (a fixed-price item counts as price / ICU rate).
-// Not price of the device. 0 = this device carries no installation.
+// Installation weight of a device, in EGP so a typed installation amount can sit in the same split:
+// ICU value x quantity x rate (a fixed-price item counts as its fixed price), or the amount typed on
+// an installation-only line. Not price of the device. 0 = this device carries no installation.
 export function installWeight(device: Device, data: InstallWeightData): number {
   if (!carriesInstallation(device.category)) return 0;
+  const direct = directInstallationPrice(device);
+  if (direct !== null) return direct;
   const item = matchItem(device, data.items);
   if (!item) return 0;
   const qty = device.category === 'cat6_cable' && device.cable_length ? device.cable_length : device.quantity;
+  const rate = data.rate > 0 ? data.rate : 1;
   const units = item.pricing_mode === 'fixed'
-    ? (data.rate > 0 ? Number(item.fixed_price ?? 0) / data.rate : 0)
+    ? Number(item.fixed_price ?? 0) / rate
     : Number(item.icu_value) || 0;
-  return units * qty;
+  return units * qty * rate;
 }
 
 // Weight used for splitting the installation / service fee across items and rooms: ICU units x quantity.
@@ -80,6 +90,26 @@ export const INSTALLATION_ONLY_NOTE = 'client supplies the lock';
 export function isInstallationOnly(device: Device): boolean {
   const config = device?.config as Record<string, unknown> | null | undefined;
   return !!config && typeof config === 'object' && (config as Record<string, unknown>).installation_only === true;
+}
+
+// Installation amount typed on an installation-only line (the line's own installation, in EGP).
+// When it is set it is that line's installation and the ICU rule is not used for the line;
+// when it is empty the line falls back to the smart lock ICU rule.
+export const INSTALLATION_ONLY_PRICE_KEY = 'installation_price';
+
+export function directInstallationPrice(device: Device): number | null {
+  if (!isInstallationOnly(device)) return null;
+  const config = device?.config as Record<string, unknown> | null | undefined;
+  const raw = config ? config[INSTALLATION_ONLY_PRICE_KEY] : null;
+  if (raw === null || raw === undefined || raw === '') return null;
+  const amount = Number(raw);
+  return Number.isFinite(amount) && amount > 0 ? amount : null;
+}
+
+// What the line's installation reads as: the amount typed on it, or the ICU rule it falls back to.
+export function installationOnlyPriceText(device: Device): string {
+  const direct = directInstallationPrice(device);
+  return direct !== null ? `EGP ${direct.toFixed(2)}` : 'from the ICU rule';
 }
 
 // Equipment price of a line: zero for an installation-only line, whatever the row carries.

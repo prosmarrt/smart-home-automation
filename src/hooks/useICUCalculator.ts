@@ -14,6 +14,7 @@ import { useEffect, useState, useMemo, useCallback } from 'react';
 import { icuItemsApi, icuSettingsApi } from '@/db/api';
 import type { ICUItem, ICUSettings } from '@/db/api';
 import type { Device } from '@/types/types';
+import { directInstallationPrice, INSTALLATION_ONLY_TEXT, INSTALLATION_ONLY_NOTE } from '@/utils/installationShare';
 
 export interface ICULineItem {
   deviceId: string;
@@ -85,6 +86,25 @@ export function computeICUFromDevices(
 
   const lines: ICULineItem[] = devices.map(d => {
     const qty = d.quantity ?? 1;
+
+    // Installation-only line with an amount typed on it: that amount is the line's installation
+    // and it replaces the ICU rule for this line.
+    const direct = directInstallationPrice(d);
+    if (direct !== null) {
+      return {
+        deviceId: d.id,
+        label: d.custom_name ?? d.device_name ?? `${INSTALLATION_ONLY_TEXT} (${INSTALLATION_ONLY_NOTE})`,
+        category: d.category,
+        quantity: qty,
+        icuValue: 0,
+        pricingMode: 'fixed',
+        unitIcCost: qty > 0 ? direct / qty : direct,
+        lineTotal: direct,
+        matchedRule: 'Installation price set on the line',
+        isMatched: true,
+      };
+    }
+
     let rule: ICUItem | undefined;
     for (const k of candidateKeys(d)) {
       rule = ruleMap.get(k);
@@ -206,6 +226,25 @@ export function useICUCalculator(devices: Device[]): ICUCalculationResult {
   const lines = useMemo<ICULineItem[]>(() => {
     return devices.map(d => {
       const qty = d.quantity ?? 1;
+
+      // Installation-only line with an amount typed on it: that amount is the line's installation
+      // and it replaces the ICU rule for this line.
+      const direct = directInstallationPrice(d);
+      if (direct !== null) {
+        return {
+          deviceId: d.id,
+          label: d.custom_name ?? d.device_name ?? `${INSTALLATION_ONLY_TEXT} (${INSTALLATION_ONLY_NOTE})`,
+          category: d.category,
+          quantity: qty,
+          icuValue: 0,
+          pricingMode: 'fixed',
+          unitIcCost: qty > 0 ? direct / qty : direct,
+          lineTotal: direct,
+          matchedRule: 'Installation price set on the line',
+          isMatched: true,
+        };
+      }
+
       // Try keys from most specific to least
       let rule: ICUItem | undefined;
       for (const k of candidateKeys(d)) {

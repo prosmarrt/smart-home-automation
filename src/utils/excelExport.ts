@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import type { Device, Room, ClientInfo, DiscountType } from '@/types/types';
-import { isInstallationOnly } from '@/utils/installationShare';
+import { isInstallationOnly, directInstallationPrice } from '@/utils/installationShare';
 import { withDeviceBrand } from '@/utils/brands';
 
 const DEFAULT_LABELS: Record<string, string> = {
@@ -128,7 +128,10 @@ export function exportDevicesToExcel({
       'Protocol': device.protocol ? device.protocol.toUpperCase() : 'N/A',
       'Quantity': device.quantity,
       'Unit Price (EGP)': installationOnly ? 'Installation only' : device.unit_price.toFixed(2),
-      'Total Price (EGP)': (device.quantity * device.unit_price).toFixed(2)
+      'Total Price (EGP)': (device.quantity * device.unit_price).toFixed(2),
+      'Installation (EGP)': installationOnly
+        ? (directInstallationPrice(device) !== null ? (directInstallationPrice(device) as number).toFixed(2) : 'From the ICU rule')
+        : ''
     };
 
     if (includeRoomDetails) {
@@ -151,6 +154,7 @@ export function exportDevicesToExcel({
     { wch: 10 },
     { wch: 18 },
     { wch: 18 },
+    { wch: 20 },
     { wch: 20 },
     { wch: 40 }
   ];

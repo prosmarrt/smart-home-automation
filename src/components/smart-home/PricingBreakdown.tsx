@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule, hasICURule, isInstallationOnly, installationOnlyLabel } from '@/utils/installationShare';
+import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule, hasICURule, isInstallationOnly, installationOnlyLabel, directInstallationPrice } from '@/utils/installationShare';
 import type { InstallWeightData } from '@/utils/installationShare';
 import { AlertCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -103,6 +103,14 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
     
     if (device.custom_description) {
       notes.push(device.custom_description);
+    }
+
+    // Installation-only line: show where its installation comes from, the amount typed on it or the ICU rule
+    if (isInstallationOnly(device)) {
+      const direct = directInstallationPrice(device);
+      notes.push(direct !== null
+        ? `Installation: EGP ${direct.toFixed(2)} (set on the line)`
+        : 'Installation: from the ICU rule');
     }
     
     return notes.join(', ') || '-';
@@ -406,10 +414,16 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground space-y-2">
           <p>
-            Installation costs are distributed by installation units (ICU) of each device, not by price. Devices without installation (hard disks, memory cards, anything not in the ICU list) carry none.
+            Installation costs are distributed by installation weight: the ICU units of each device, and the
+            amount typed on an installation-only line. Devices without installation (hard disks, memory cards,
+            anything not in the ICU list) carry none.
           </p>
           <p>
-            <strong>Formula:</strong> Device Installation Cost = (Device ICU units / All ICU units) × Total Installation Fee
+            <strong>Formula:</strong> Device Installation Cost = (Device installation weight / All installation weight) × Total Installation Fee
+          </p>
+          <p>
+            A line marked installation only takes the amount typed on it; when none is typed it takes the smart
+            lock ICU rule like any other device.
           </p>
           <p>
             Devices that need more installation work carry a larger share, whatever their price.

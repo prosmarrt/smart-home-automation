@@ -9,7 +9,7 @@ import { devicesApi, devicePricesApi } from '@/db/api';
 import { Device, Room, SmartLockBrand, Protocol } from '@/types/types';
 import { toast } from 'sonner';
 import { Checkbox } from '@/components/ui/checkbox';
-import { isInstallationOnly, INSTALLATION_ONLY_TEXT } from '@/utils/installationShare';
+import { isInstallationOnly, directInstallationPrice, INSTALLATION_ONLY_TEXT } from '@/utils/installationShare';
 
 interface SmartLockSectionProps {
   rooms: Room[];
@@ -26,6 +26,14 @@ const SMART_LOCK_MODELS: Record<SmartLockBrand, string[]> = {
   other: ['Generic Model 1', 'Generic Model 2', 'Generic Model 3', 'Custom Model'],
   custom: [], // Custom brand allows free-text model input
 };
+
+// Installation typed on an installation-only line lives in the device's config JSON next to the flag.
+function withInstallationPrice(device: Device, amount: number | null): Record<string, unknown> {
+  const config: Record<string, unknown> = { ...(device.config || {}), installation_only: true };
+  if (amount === null) delete config.installation_price;
+  else config.installation_price = amount;
+  return config;
+}
 
 export default function SmartLockSection({ 
   rooms, 
@@ -46,6 +54,8 @@ export default function SmartLockSection({
   const [editingName, setEditingName] = useState('');
   // Client-supplied lock: ProSmart installs it, so the line has no equipment price.
   const [installationOnly, setInstallationOnly] = useState(false);
+  // Installation typed on an installation-only line. Empty = the smart lock ICU rule.
+  const [installationPrice, setInstallationPrice] = useState('');
 
   const smartLockDevices = devices.filter(d => d.category === 'smart_lock');
 
@@ -90,7 +100,15 @@ export default function SmartLockSection({
     }
 
     const linePrice = installationOnly ? 0 : unitPrice;
-    const lineConfig = installationOnly ? { installation_only: true } : undefined;
+    const typedInstallation = Number.parseFloat(installationPrice);
+    const lineConfig = installationOnly
+      ? {
+          installation_only: true,
+          ...(Number.isFinite(typedInstallation) && typedInstallation > 0
+            ? { installation_price: typedInstallation }
+            : {}),
+        }
+      : undefined;
 
     try {
       if (isEditMode) {
@@ -131,6 +149,7 @@ export default function SmartLockSection({
       setRoomId('unassigned');
       setCustomBrand('');
       setCustomModel('');
+      setInstallationPrice('');
     } catch (error: any) {
       const errorMessage = error?.message || 'Failed to add smart lock';
       toast.error(`Failed to add smart lock: ${errorMessage}`);
@@ -218,6 +237,32 @@ export default function SmartLockSection({
     }
   };
 
+  // Installation typed on an installation-only line: it is that line's installation and replaces the
+  // ICU rule for it. Clearing the field puts the line back on the ICU rule.
+  const handleUpdateInstallationPrice = async (id: string, raw: string) => {
+    const device = devices.find(d => d.id === id);
+    if (!device) return;
+    const parsed = Number.parseFloat(raw);
+    const amount = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    if (amount === (directInstallationPrice(device) ?? null)) return;
+
+    try {
+      if (isEditMode) {
+        onDevicesChange(devices.map(d =>
+          d.id === id ? { ...d, config: withInstallationPrice(d, amount) } : d
+        ));
+      } else {
+        const updated = await devicesApi.update(id, { config: withInstallationPrice(device, amount) });
+        onDevicesChange(devices.map(d => d.id === id ? updated : d));
+      }
+      toast.success(amount === null
+        ? 'Installation now comes from the ICU rule'
+        : `Installation set to EGP ${amount.toFixed(2)} for this line`);
+    } catch (error) {
+      toast.error('Failed to update the installation price');
+    }
+  };
+
   const handleUpdateRoom = async (id: string, newRoomId: string) => {
     try {
       if (isEditMode) {
@@ -276,8 +321,8 @@ export default function SmartLockSection({
                 Installation only (client supplies the lock)
               </Label>
               <p className="text-xs text-muted-foreground">
-                No equipment price and no VAT on equipment. The installation comes from the smart lock ICU rule,
-                so the line still counts in the room service fee split.
+                No equipment price and no VAT on equipment. Type the installation for this line below, or leave it
+                empty to take it from the smart lock ICU rule. Either way the line counts in the room service fee split.
               </p>
             </div>
           </div>
@@ -338,6 +383,21 @@ export default function SmartLockSection({
                 value={customModel}
                 onChange={(e) => setCustomModel(e.target.value)}
                 placeholder="Enter custom model"
+              />
+            </div>
+            )}
+
+            {installationOnly && (
+            <div className="space-y-2">
+              <Label htmlFor="smart-lock-installation-price">Installation for this line (EGP)</Label>
+              <Input
+                id="smart-lock-installation-price"
+                type="number"
+                min="0"
+                step="0.01"
+                value={installationPrice}
+                onChange={(e) => setInstallationPrice(e.target.value)}
+                placeholder="Empty = from the ICU rule"
               />
             </div>
             )}
@@ -487,9 +547,27 @@ export default function SmartLockSection({
                     </div>
 
                     <div className="space-y-1">
-                      <Label className="text-xs text-muted-foreground">Unit Price (EGP)</Label>
+                      <Label className="text-xs text-muted-foreground">
+                        {isInstallationOnly(device) ? 'Installation (EGP)' : 'Unit Price (EGP)'}
+                      </Label>
                       {isInstallationOnly(device) ? (
-                        <div className="text-sm italic text-muted-foreground pt-1">No equipment price</div>
+                        <div className="space-y-1">
+                          <Input
+                            key={`${device.id}-${directInstallationPrice(device) ?? 'icu'}`}
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            defaultValue={directInstallationPrice(device) ?? ''}
+                            placeholder="From the ICU rule"
+                            onBlur={(e) => handleUpdateInstallationPrice(device.id, e.target.value)}
+                            className="w-full"
+                          />
+                          <p className="text-[11px] text-muted-foreground">
+                            {directInstallationPrice(device) !== null
+                              ? 'This amount is the installation for this line'
+                              : 'Empty = the smart lock ICU rule'}
+                          </p>
+                        </div>
                       ) : (
                         <Input
                           type="number"
@@ -504,10 +582,14 @@ export default function SmartLockSection({
 
                     <div className="flex items-center justify-between">
                       <div className="space-y-1">
-                        <Label className="text-xs text-muted-foreground">Total</Label>
+                        <Label className="text-xs text-muted-foreground">
+                          {isInstallationOnly(device) ? 'Installation' : 'Total'}
+                        </Label>
                         <div className="text-lg font-semibold text-primary">
                           {isInstallationOnly(device)
-                            ? <span className="text-sm font-medium text-muted-foreground italic">Installation only</span>
+                            ? (directInstallationPrice(device) !== null
+                              ? `EGP ${(directInstallationPrice(device) as number).toFixed(2)}`
+                              : <span className="text-sm font-medium text-muted-foreground italic">From the ICU rule</span>)
                             : `EGP ${(device.quantity * device.unit_price).toFixed(2)}`}
                         </div>
                       </div>
