@@ -81,7 +81,7 @@ import { brandForLine } from '@/utils/brands';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { loadInstallWeightData, makeWeightOf, isInstallationOnly, installationOnlyLabel, lineInstallationAmount, lineInstallationSourceText, lineInstallationProblem } from '@/utils/installationShare';
-import { drawQuotationNote } from '@/utils/quotationNote';
+import { drawQuotationNote, drawArabicLine, QUOTATION_NOTE_EN_VALIDITY, QUOTATION_NOTE_AR_VALIDITY } from '@/utils/quotationNote';
 import type { Device, Room, ClientInfo, DiscountType, Payment } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
 import smartSystemsLogoImage from '/smart-systems-logo-transparent.png';
@@ -1090,7 +1090,7 @@ export async function exportToPDF({
   doc.text('• 30% After delivery and Installation', 20, yPosition);
   yPosition += 10;
   
-  // Offer Validity
+  // Offer Validity - the same clause as the Brief Quotation, both taken from quotationNote.ts
   doc.setFontSize(12);
   doc.setFont('helvetica', 'bold');
   doc.text('Offer Validity:', 15, yPosition);
@@ -1098,8 +1098,10 @@ export async function exportToPDF({
   
   doc.setFontSize(10);
   doc.setFont('helvetica', 'normal');
-  doc.text('Offer is valid for 1 week from the above date', 15, yPosition);
-  yPosition += 10;
+  const validityLines = doc.splitTextToSize(QUOTATION_NOTE_EN_VALIDITY, pageWidth - 30);
+  doc.text(validityLines, 15, yPosition);
+  yPosition += validityLines.length * 6;
+  yPosition += drawArabicLine(doc, QUOTATION_NOTE_AR_VALIDITY, 15, yPosition - 1, pageWidth - 30, 9) + 9;
   
   // Prices Do Not Include
   doc.setFontSize(12);
