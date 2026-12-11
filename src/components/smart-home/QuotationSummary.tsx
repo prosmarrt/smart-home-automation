@@ -14,7 +14,7 @@ import type { ClientInfoSectionRef } from './ClientInfoSection';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 import { typeLabel } from '@/hooks/useDeviceTypes';
 import ICUCalculatorPanel from '@/components/smart-home/ICUCalculatorPanel';
-import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule } from '@/utils/installationShare';
+import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule, isInstallationOnly, installationOnlyLabel } from '@/utils/installationShare';
 import type { InstallWeightData } from '@/utils/installationShare';
 
 
@@ -31,6 +31,7 @@ interface DeviceTypeSummary {
   details: string;
   count: number;
   total: number;
+  installationOnly?: boolean;
 }
 
 interface CategoryGroup {
@@ -135,6 +136,8 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
       label = device.intercom_type === 'doorbell' ? 'Doorbell' : device.intercom_type === 'indoor_station' ? 'Indoor Station' : String(device.intercom_type).replace(/[_-]+/g, ' ');
     }
     else if (device.category === 'smart_lock') {
+      // Client-supplied lock: the line carries installation only
+      if (isInstallationOnly(device)) return installationOnlyLabel(getLabel('smart_lock'));
       // Smart Lock: Show brand and model
       const brandName = device.brand ? device.brand.charAt(0).toUpperCase() + device.brand.slice(1) : getLabel('smart_lock');
       const modelName = device.model || '';
@@ -225,7 +228,8 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
     devices.forEach(device => {
       const label = getDeviceLabel(device);
       const details = getDeviceDetails(device);
-      const key = `${device.category}_${label}_${details}`;
+      const installationOnly = isInstallationOnly(device);
+      const key = `${device.category}_${label}_${details}_${installationOnly ? 'installation_only' : ''}`;
       const effectiveQty = getEffectiveQuantity(device);
       const deviceTotal = getDeviceTotal(device);
       
@@ -239,7 +243,8 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
           label,
           details,
           count: effectiveQty,
-          total: deviceTotal
+          total: deviceTotal,
+          installationOnly
         });
       }
     });
@@ -521,7 +526,8 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
               {noRuleDevices.map((d, i) => (
                 <li key={`${d.id}-${i}`}>
                   <span className="font-medium">{getDeviceLabel(d)}</span>
-                  {' — '}qty {getEffectiveQuantity(d)}, EGP {d.unit_price.toFixed(2)}
+                  {' — '}qty {getEffectiveQuantity(d)},{' '}
+                  {isInstallationOnly(d) ? 'installation only, no equipment price' : `EGP ${d.unit_price.toFixed(2)}`}
                 </li>
               ))}
             </ul>
@@ -573,6 +579,7 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
                       const displayQty = device.category === 'cat6_cable' && device.cable_length 
                         ? `${device.cable_length}m` 
                         : device.quantity.toString();
+                      const installationOnly = isInstallationOnly(device);
 
                       return (
                         <TableRow key={device.id}>
@@ -583,10 +590,14 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
                             )}
                           </TableCell>
                           <TableCell className="text-center">{displayQty}</TableCell>
-                          <TableCell className="text-right">EGP {device.unit_price.toFixed(2)}</TableCell>
-                          <TableCell className="text-right">EGP {subtotal.toFixed(2)}</TableCell>
-                          <TableCell className="text-center">{vatPercentage}%</TableCell>
-                          <TableCell className="text-right font-medium">EGP {deviceTotal.toFixed(2)}</TableCell>
+                          <TableCell className="text-right">
+                            {installationOnly
+                              ? <span className="text-xs italic text-muted-foreground">Installation only</span>
+                              : `EGP ${device.unit_price.toFixed(2)}`}
+                          </TableCell>
+                          <TableCell className="text-right">{installationOnly ? '—' : `EGP ${subtotal.toFixed(2)}`}</TableCell>
+                          <TableCell className="text-center">{installationOnly ? '—' : `${vatPercentage}%`}</TableCell>
+                          <TableCell className="text-right font-medium">{installationOnly ? '—' : `EGP ${deviceTotal.toFixed(2)}`}</TableCell>
                         </TableRow>
                       );
                     })}
@@ -734,7 +745,11 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
                         {item.details && <span className="block text-xs text-muted-foreground">{item.details}</span>}
                       </TableCell>
                       <TableCell className="text-right">{item.count}</TableCell>
-                      <TableCell className="text-right">EGP {item.total.toFixed(2)}</TableCell>
+                      <TableCell className="text-right">
+                        {item.installationOnly
+                          ? <span className="text-xs italic text-muted-foreground">Installation only</span>
+                          : `EGP ${item.total.toFixed(2)}`}
+                      </TableCell>
                     </TableRow>
                   ))}
                   <TableRow className="font-semibold bg-muted">

@@ -68,3 +68,31 @@ export function installWeight(device: Device, data: InstallWeightData): number {
 export function makeWeightOf(_devices: Device[], data: InstallWeightData): (d: Device) => number {
   return (d) => installWeight(d, data);
 }
+
+// ── Client-supplied devices (installation only) ─────────────────────────────
+// Some clients bring their own smart lock and ProSmart only installs it. Such a line carries no
+// equipment price and no equipment VAT; it still takes its installation from the ICU rule, so it
+// appears in the room service fee split like any other device. The flag lives in the device's
+// existing config JSON, so no database migration is needed and saved quotations keep it.
+export const INSTALLATION_ONLY_TEXT = 'Installation only';
+export const INSTALLATION_ONLY_NOTE = 'client supplies the lock';
+
+export function isInstallationOnly(device: Device): boolean {
+  const config = device?.config as Record<string, unknown> | null | undefined;
+  return !!config && typeof config === 'object' && (config as Record<string, unknown>).installation_only === true;
+}
+
+// Equipment price of a line: zero for an installation-only line, whatever the row carries.
+export function equipmentPrice(device: Device): number {
+  return isInstallationOnly(device) ? 0 : Number(device.unit_price) || 0;
+}
+
+export function equipmentLineTotal(device: Device): number {
+  const qty = device.category === 'cat6_cable' && device.cable_length ? device.cable_length : device.quantity;
+  return equipmentPrice(device) * (Number(qty) || 0);
+}
+
+// Name for an installation-only line that has no name of its own.
+export function installationOnlyLabel(categoryLabel: string): string {
+  return `${categoryLabel} — ${INSTALLATION_ONLY_TEXT} (${INSTALLATION_ONLY_NOTE})`;
+}

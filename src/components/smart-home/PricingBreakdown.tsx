@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule, hasICURule } from '@/utils/installationShare';
+import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule, hasICURule, isInstallationOnly, installationOnlyLabel } from '@/utils/installationShare';
 import type { InstallWeightData } from '@/utils/installationShare';
 import { AlertCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -24,6 +24,7 @@ interface DeviceWithCosts {
   totalPrice: number;
   notes: string;
   noICURule: boolean;
+  installationOnly: boolean;
 }
 
 interface CategoryBreakdown {
@@ -173,16 +174,20 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
       const qty = getEffectiveQuantity(device);
       const installationCost = calculateProRatedInstallation(device);
       const totalPrice = device.unit_price * qty;
+      const installationOnly = isInstallationOnly(device);
 
       const deviceWithCosts: DeviceWithCosts = {
-        label: getDeviceLabel(device),
+        label: installationOnly && !device.device_name
+          ? installationOnlyLabel(getLabel(device.category))
+          : getDeviceLabel(device),
         category: device.category,
         quantity: qty,
         unitPrice: device.unit_price,
         installationCost,
         totalPrice,
         notes: getDeviceNotes(device),
-        noICURule: weightLoaded && !hasICURule(device, weightData)
+        noICURule: weightLoaded && !hasICURule(device, weightData),
+        installationOnly
       };
 
       // Check if device name contains "camera" (case-insensitive)
@@ -312,7 +317,8 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
                 <li key={`${d.id}-${i}`}>
                   <span className="font-medium">{d.device_name || d.custom_name || getLabel(d.category)}</span>
                   {' — '}
-                  {getLabel(d.category)}, qty {getEffectiveQuantity(d)}, EGP {formatCurrency(d.unit_price)}
+                  {getLabel(d.category)}, qty {getEffectiveQuantity(d)},{' '}
+                  {isInstallationOnly(d) ? 'installation only, no equipment price' : `EGP ${formatCurrency(d.unit_price)}`}
                 </li>
               ))}
             </ul>
@@ -354,7 +360,11 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
                       <TableRow key={deviceIdx}>
                         <TableCell className="font-medium">{device.label}</TableCell>
                         <TableCell className="text-center">{device.quantity}</TableCell>
-                        <TableCell className="text-right">{formatCurrency(device.unitPrice)}</TableCell>
+                        <TableCell className="text-right">
+                          {device.installationOnly
+                            ? <span className="text-xs italic text-muted-foreground">Installation only</span>
+                            : formatCurrency(device.unitPrice)}
+                        </TableCell>
                         <TableCell className="text-right">
                           {device.noICURule ? (
                             <span className="text-amber-600 dark:text-amber-400 text-xs font-medium">No ICU rule</span>
@@ -363,7 +373,7 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
                           )}
                         </TableCell>
                         <TableCell className="text-right font-medium">
-                          {formatCurrency(device.totalPrice)}
+                          {device.installationOnly ? '—' : formatCurrency(device.totalPrice)}
                         </TableCell>
                         <TableCell className="text-muted-foreground text-sm">{device.notes}</TableCell>
                       </TableRow>

@@ -14,6 +14,7 @@ import autoTable from 'jspdf-autotable';
 import type { Device, Room, ClientInfo } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
 import smartSystemsLogoImage from '/smart-systems-logo-transparent.png';
+import { isInstallationOnly, INSTALLATION_ONLY_TEXT } from '@/utils/installationShare';
 
 export interface BriefPDFOptions {
   devices: Device[];
@@ -115,6 +116,12 @@ function baseDeviceLabel(device: Device, extraLabels: Record<string, string> = {
     return device.custom_name || 'Custom Device';
   }
 
+  // Client-supplied device: the line carries installation only
+  if (isInstallationOnly(device)) {
+    const base = device.device_name || getL(device.category);
+    return `${base} — ${INSTALLATION_ONLY_TEXT} (client supplies the lock)`;
+  }
+
   // Device with explicit name
   if (device.device_name) {
     let base = device.device_name;
@@ -161,8 +168,8 @@ function baseDeviceLabel(device: Device, extraLabels: Record<string, string> = {
 function aggregateDevices(
   devices: Device[],
   extraLabels: Record<string, string> = {}
-): { label: string; qty: number; unitPrice: number; lineTotal: number; category: string }[] {
-  const map = new Map<string, { label: string; qty: number; unitPrice: number; lineTotal: number; category: string }>();
+): { label: string; qty: number; unitPrice: number; lineTotal: number; category: string; installationOnly: boolean }[] {
+  const map = new Map<string, { label: string; qty: number; unitPrice: number; lineTotal: number; category: string; installationOnly: boolean }>();
   for (const d of devices) {
     const label = deviceLabel(d, extraLabels);
     const qty = d.category === 'cat6_cable' && d.cable_length ? d.cable_length : d.quantity;
@@ -172,7 +179,7 @@ function aggregateDevices(
       existing.qty += qty;
       existing.lineTotal += d.unit_price * qty;
     } else {
-      map.set(key, { label, qty, unitPrice: d.unit_price, lineTotal: d.unit_price * qty, category: d.category });
+      map.set(key, { label, qty, unitPrice: d.unit_price, lineTotal: d.unit_price * qty, category: d.category, installationOnly: isInstallationOnly(d) });
     }
   }
   return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
@@ -390,7 +397,7 @@ export async function exportBriefToPDF({
       ],
       ['#', 'Device', 'Qty', 'Unit Price', 'Total']],
       body: [
-        ...group.rows.map((r) => [rowCounter++, r.label, r.qty, `EGP ${fmt(r.unitPrice)}`, `EGP ${fmt(r.lineTotal)}`]),
+        ...group.rows.map((r) => [rowCounter++, r.label, r.qty, r.installationOnly ? '-' : `EGP ${fmt(r.unitPrice)}`, r.installationOnly ? '-' : `EGP ${fmt(r.lineTotal)}`]),
         [{ content: 'Section Subtotal', colSpan: 4, styles: { halign: 'right', fontStyle: 'bold', fillColor: [245, 247, 250], fontSize: 8.5 } }, { content: `EGP ${fmt(subtotal)}`, styles: { halign: 'right', fontStyle: 'bold', fillColor: [245, 247, 250], fontSize: 8.5 } }],
       ],
       margin: { left: margin, right: margin },

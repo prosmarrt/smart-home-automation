@@ -8,6 +8,8 @@ import { Trash2, Plus, Edit2, Check, X } from 'lucide-react';
 import { devicesApi, devicePricesApi } from '@/db/api';
 import { Device, Room, SmartLockBrand, Protocol } from '@/types/types';
 import { toast } from 'sonner';
+import { Checkbox } from '@/components/ui/checkbox';
+import { isInstallationOnly, INSTALLATION_ONLY_TEXT } from '@/utils/installationShare';
 
 interface SmartLockSectionProps {
   rooms: Room[];
@@ -42,6 +44,8 @@ export default function SmartLockSection({
   const [roomId, setRoomId] = useState<string>('unassigned');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
+  // Client-supplied lock: ProSmart installs it, so the line has no equipment price.
+  const [installationOnly, setInstallationOnly] = useState(false);
 
   const smartLockDevices = devices.filter(d => d.category === 'smart_lock');
 
@@ -69,10 +73,11 @@ export default function SmartLockSection({
       return;
     }
 
-    // Determine the actual brand and model to save
-    const brandToSave = brand === 'custom' ? customBrand : brand;
+    // Installation only: the client supplies the lock, so the line carries no equipment price and
+    // no brand or model of ours. Its installation still comes from the smart lock ICU rule.
+    const brandToSave = installationOnly ? 'Client supplied' : brand === 'custom' ? customBrand : brand;
     // If customModel has value, use it; otherwise use preset model
-    const modelToSave = customModel || model;
+    const modelToSave = installationOnly ? INSTALLATION_ONLY_TEXT : customModel || model;
 
     if (!brandToSave) {
       toast.error('Please enter a brand name');
@@ -84,6 +89,9 @@ export default function SmartLockSection({
       return;
     }
 
+    const linePrice = installationOnly ? 0 : unitPrice;
+    const lineConfig = installationOnly ? { installation_only: true } : undefined;
+
     try {
       if (isEditMode) {
         const newDevice: Device = {
@@ -93,10 +101,11 @@ export default function SmartLockSection({
           category: 'smart_lock',
           protocol,
           quantity,
-          unit_price: unitPrice,
+          unit_price: linePrice,
           vat_rate: 0,
           brand: brandToSave,
           model: modelToSave,
+          config: lineConfig,
           device_name: undefined,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
@@ -108,10 +117,11 @@ export default function SmartLockSection({
           category: 'smart_lock',
           protocol,
           quantity,
-          unit_price: unitPrice,
+          unit_price: linePrice,
           vat_rate: 0,
           brand: brandToSave,
           model: modelToSave,
+          config: lineConfig,
         });
         onDevicesChange([...devices, device]);
       }
@@ -254,7 +264,25 @@ export default function SmartLockSection({
           <CardDescription>Add smart locks to secure your property</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3">
+            <Checkbox
+              id="smart-lock-installation-only"
+              checked={installationOnly}
+              onCheckedChange={(checked) => setInstallationOnly(checked === true)}
+              className="mt-0.5"
+            />
+            <div className="space-y-1">
+              <Label htmlFor="smart-lock-installation-only" className="cursor-pointer">
+                Installation only (client supplies the lock)
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                No equipment price and no VAT on equipment. The installation comes from the smart lock ICU rule,
+                so the line still counts in the room service fee split.
+              </p>
+            </div>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-4">
+            {!installationOnly && (
             <div className="space-y-2">
               <Label htmlFor="smart-lock-brand">Brand</Label>
               <Select value={brand} onValueChange={(value) => setBrand(value as SmartLockBrand)}>
@@ -270,8 +298,9 @@ export default function SmartLockSection({
                 </SelectContent>
               </Select>
             </div>
+            )}
 
-            {brand === 'custom' && (
+            {!installationOnly && brand === 'custom' && (
               <div className="space-y-2">
                 <Label htmlFor="custom-brand">Custom Brand</Label>
                 <Input
@@ -284,7 +313,7 @@ export default function SmartLockSection({
               </div>
             )}
 
-            {brand !== 'custom' && SMART_LOCK_MODELS[brand].length > 0 && (
+            {!installationOnly && brand !== 'custom' && SMART_LOCK_MODELS[brand].length > 0 && (
               <div className="space-y-2">
                 <Label htmlFor="smart-lock-model">Model (Preset)</Label>
                 <Select value={model} onValueChange={setModel}>
@@ -300,6 +329,7 @@ export default function SmartLockSection({
               </div>
             )}
 
+            {!installationOnly && (
             <div className="space-y-2">
               <Label htmlFor="custom-model">Custom Model</Label>
               <Input
@@ -310,6 +340,7 @@ export default function SmartLockSection({
                 placeholder="Enter custom model"
               />
             </div>
+            )}
 
             <div className="space-y-2">
               <Label htmlFor="smart-lock-protocol">Protocol</Label>
@@ -351,6 +382,7 @@ export default function SmartLockSection({
               </Select>
             </div>
 
+            {!installationOnly && (
             <div className="space-y-2">
               <Label htmlFor="smart-lock-price">Price (per unit)</Label>
               <Input
@@ -363,11 +395,12 @@ export default function SmartLockSection({
                 placeholder="Enter price"
               />
             </div>
+            )}
           </div>
 
           <Button onClick={handleAdd} className="w-full md:w-auto">
             <Plus className="w-4 h-4 mr-2" />
-            Add Smart Lock
+            {installationOnly ? 'Add Installation Only Line' : 'Add Smart Lock'}
           </Button>
         </CardContent>
       </Card>
@@ -412,7 +445,10 @@ export default function SmartLockSection({
                           ) : (
                             <div className="flex items-center gap-2">
                               <h4 className="font-semibold text-foreground">
-                                {device.device_name || `${getBrandLabel(device.brand || '')} ${device.model || 'Smart Lock'}`}
+                                {device.device_name
+                                  || (isInstallationOnly(device)
+                                    ? `${INSTALLATION_ONLY_TEXT} (client supplies the lock)`
+                                    : `${getBrandLabel(device.brand || '')} ${device.model || 'Smart Lock'}`)}
                               </h4>
                               <Button size="sm" variant="ghost" onClick={() => startEditing(device)}>
                                 <Edit2 className="w-3 h-3" />
@@ -420,7 +456,9 @@ export default function SmartLockSection({
                             </div>
                           )}
                           <p className="text-sm text-muted-foreground">
-                            {getBrandLabel(device.brand || '')} {device.model} • {getProtocolLabel(device.protocol || '')} • {rooms.find(r => r.id === device.room_id)?.name || 'Unassigned'}
+                            {isInstallationOnly(device)
+                              ? `Client supplies the lock • ${getProtocolLabel(device.protocol || '')} • ${rooms.find(r => r.id === device.room_id)?.name || 'Unassigned'}`
+                              : `${getBrandLabel(device.brand || '')} ${device.model} • ${getProtocolLabel(device.protocol || '')} • ${rooms.find(r => r.id === device.room_id)?.name || 'Unassigned'}`}
                           </p>
                         </div>
                       </div>
@@ -450,21 +488,27 @@ export default function SmartLockSection({
 
                     <div className="space-y-1">
                       <Label className="text-xs text-muted-foreground">Unit Price (EGP)</Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={device.unit_price}
-                        onChange={(e) => handleUpdatePrice(device.id, Number.parseFloat(e.target.value) || 0)}
-                        className="w-full"
-                      />
+                      {isInstallationOnly(device) ? (
+                        <div className="text-sm italic text-muted-foreground pt-1">No equipment price</div>
+                      ) : (
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={device.unit_price}
+                          onChange={(e) => handleUpdatePrice(device.id, Number.parseFloat(e.target.value) || 0)}
+                          className="w-full"
+                        />
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between">
                       <div className="space-y-1">
                         <Label className="text-xs text-muted-foreground">Total</Label>
                         <div className="text-lg font-semibold text-primary">
-                          EGP {(device.quantity * device.unit_price).toFixed(2)}
+                          {isInstallationOnly(device)
+                            ? <span className="text-sm font-medium text-muted-foreground italic">Installation only</span>
+                            : `EGP ${(device.quantity * device.unit_price).toFixed(2)}`}
                         </div>
                       </div>
                       <Button size="icon" variant="ghost" onClick={() => handleDelete(device.id)}>

@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import type { Device, Room, ClientInfo, DiscountType } from '@/types/types';
+import { isInstallationOnly } from '@/utils/installationShare';
 
 const DEFAULT_LABELS: Record<string, string> = {
   mini_switch: 'Mini Light Switch',
@@ -116,12 +117,16 @@ export function exportDevicesToExcel({
   };
 
   const exportData = devices.map(device => {
+    const installationOnly = isInstallationOnly(device);
+    const deviceName = getDeviceDetails(device);
     const baseData: any = {
-      'Device Name': getDeviceDetails(device),
+      'Device Name': installationOnly && !/installation only/i.test(deviceName)
+        ? `${deviceName} - Installation only (client supplies the lock)`
+        : deviceName,
       'Category': getLabel(device.category),
       'Protocol': device.protocol ? device.protocol.toUpperCase() : 'N/A',
       'Quantity': device.quantity,
-      'Unit Price (EGP)': device.unit_price.toFixed(2),
+      'Unit Price (EGP)': installationOnly ? 'Installation only' : device.unit_price.toFixed(2),
       'Total Price (EGP)': (device.quantity * device.unit_price).toFixed(2)
     };
 

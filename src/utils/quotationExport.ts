@@ -1,6 +1,7 @@
 import { typeSuffix } from '@/utils/deviceTypeText';
 import * as XLSX from 'xlsx-js-style';
 import type { Quotation, Device, Room, Payment } from '@/types/types';
+import { isInstallationOnly, INSTALLATION_ONLY_TEXT } from '@/utils/installationShare';
 
 const DEFAULT_LABELS: Record<string, string> = {
   mini_switch: 'Mini Light Switch',
@@ -213,6 +214,11 @@ export function exportQuotationToExcel(quotation: Quotation, payments: Payment[]
       return categoryLabels[category] || DEFAULT_LABELS[category] || category;
     };
 
+    if (isInstallationOnly(device)) {
+      const base = device.device_name || getLabel(device.category);
+      return `${base} - ${INSTALLATION_ONLY_TEXT} (client supplies the lock)`;
+    }
+
     const parts: string[] = [];
     if (device.device_name) parts.push(device.device_name);
     if (device.brand) parts.push(device.brand);
@@ -232,7 +238,7 @@ export function exportQuotationToExcel(quotation: Quotation, payments: Payment[]
     'Room': getRoomName(device.room_id),
     'Protocol': device.protocol ? device.protocol.toUpperCase() : 'N/A',
     'Quantity': device.quantity,
-    'Unit Price (EGP)': device.unit_price?.toFixed(2) || '0.00',
+    'Unit Price (EGP)': isInstallationOnly(device) ? INSTALLATION_ONLY_TEXT : (device.unit_price?.toFixed(2) || '0.00'),
     'Total Price (EGP)': ((device.unit_price || 0) * (device.quantity || 1)).toFixed(2),
     'Installation Note': device.installation_note || '',
     'Description': device.custom_description || '',
@@ -371,7 +377,7 @@ export function exportQuotationToCSV(quotation: Quotation, payments: Payment[] =
     const roomName = getRoomName(device.room_id).replace(/,/g, ';');
     const protocol = device.protocol ? device.protocol.toUpperCase() : 'N/A';
     const quantity = device.quantity || 0;
-    const unitPrice = (device.unit_price || 0).toFixed(2);
+    const unitPrice = isInstallationOnly(device) ? INSTALLATION_ONLY_TEXT : (device.unit_price || 0).toFixed(2);
     const totalPrice = ((device.unit_price || 0) * quantity).toFixed(2);
     const description = (device.custom_description || '').replace(/,/g, ';');
     

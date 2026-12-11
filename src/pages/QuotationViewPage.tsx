@@ -34,6 +34,7 @@ import QuotationPriceUpdatePanel from '@/components/smart-home/QuotationPriceUpd
 import CostAnalysisTab from '@/components/smart-home/CostAnalysisTab';
 import prosmartLogoImage from '/prosmart-logo.png';
 import { printPaymentReceipt } from '@/utils/paymentReceipt';
+import { isInstallationOnly } from '@/utils/installationShare';
 
 export default function QuotationViewPage() {
   const { id } = useParams<{ id: string }>();
@@ -954,6 +955,10 @@ export default function QuotationViewPage() {
 
   const getDeviceName = (device: Device): string => {
     const lang = currentLanguage;
+    // Client-supplied lock: the line carries installation only
+    if (isInstallationOnly(device) && !device.device_name) {
+      return `${translateCategory(device.category, lang)} — Installation only (client supplies the lock)`;
+    }
     const parts: string[] = [];
     
     // Add device name if available
@@ -1741,9 +1746,10 @@ export default function QuotationViewPage() {
                       {categoryDevices.map((device) => {
                         const room = rooms.find(r => r.id === device.room_id);
                         const isEditing = editingDeviceId === device.id;
+                        const installationOnly = isInstallationOnly(device);
                         const total = isEditing 
                           ? editDeviceForm.unit_price * editDeviceForm.quantity
-                          : (device.unit_price || 0) * (device.quantity || 1);
+                          : (installationOnly ? 0 : (device.unit_price || 0)) * (device.quantity || 1);
                         
                         const handleNoteChange = async (note: string) => {
                           try {
@@ -1823,6 +1829,8 @@ export default function QuotationViewPage() {
                                   onChange={(e) => setEditDeviceForm({ ...editDeviceForm, unit_price: parseFloat(e.target.value) || 0 })}
                                   className="h-8 w-28 ml-auto"
                                 />
+                              ) : installationOnly ? (
+                                <span className="text-xs italic text-muted-foreground">Installation only</span>
                               ) : (
                                 <div className="flex items-center justify-end gap-1.5">
                                   <span>{formatCurrency(device.unit_price || 0)}</span>
@@ -1865,7 +1873,7 @@ export default function QuotationViewPage() {
                                 </div>
                               )}
                             </TableCell>
-                            <TableCell className="text-right font-semibold">{formatCurrency(total)}</TableCell>
+                            <TableCell className="text-right font-semibold">{installationOnly ? '—' : formatCurrency(total)}</TableCell>
                             <TableCell>
                               <Input
                                 type="text"
@@ -2580,6 +2588,7 @@ export default function QuotationViewPage() {
                             const subtotal = (device.unit_price || 0) * (device.quantity || 1);
                             const vat = subtotal * ((device.vat_rate || 0) / 100);
                             const total = subtotal + vat;
+                            const installationOnly = isInstallationOnly(device);
                             const room = (selectedVersion.rooms_data as Room[]).find(r => r.id === device.room_id);
                             
                               return (
@@ -2592,9 +2601,13 @@ export default function QuotationViewPage() {
                                   </Badge>
                                 </TableCell>
                                 <TableCell className="text-right">{device.quantity || 1}</TableCell>
-                                <TableCell className="text-right">{formatCurrency(device.unit_price || 0)}</TableCell>
-                                <TableCell className="text-right">{device.vat_rate || 0}%</TableCell>
-                                <TableCell className="text-right font-semibold">{formatCurrency(total)}</TableCell>
+                                <TableCell className="text-right">
+                                  {installationOnly
+                                    ? <span className="text-xs italic text-muted-foreground">Installation only</span>
+                                    : formatCurrency(device.unit_price || 0)}
+                                </TableCell>
+                                <TableCell className="text-right">{installationOnly ? '—' : `${device.vat_rate || 0}%`}</TableCell>
+                                <TableCell className="text-right font-semibold">{installationOnly ? '—' : formatCurrency(total)}</TableCell>
                               </TableRow>
                             );
                           })}

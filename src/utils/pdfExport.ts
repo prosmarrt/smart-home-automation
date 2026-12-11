@@ -79,7 +79,7 @@
 import { typeSuffix } from '@/utils/deviceTypeText';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { loadInstallWeightData, makeWeightOf } from '@/utils/installationShare';
+import { loadInstallWeightData, makeWeightOf, isInstallationOnly, installationOnlyLabel } from '@/utils/installationShare';
 import { drawQuotationNote } from '@/utils/quotationNote';
 import type { Device, Room, ClientInfo, DiscountType, Payment } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
@@ -153,6 +153,7 @@ interface DeviceTypeSummary {
   count: number;
   total: number;
   units?: number;
+  installationOnly?: boolean;
 }
 
 interface CategoryGroup {
@@ -225,6 +226,11 @@ function getDeviceLabel(device: Device, rooms: Room[], categoryLabels: Record<st
     return categoryLabels[category] || DEFAULT_LABELS[category] || category;
   };
 
+  // Client-supplied device: the line is installation only, so it is named that way
+  if (isInstallationOnly(device)) {
+    return device.device_name || installationOnlyLabel(getLabel(device.category));
+  }
+
   const parts: string[] = [];
   
   // Add device name if available
@@ -292,7 +298,8 @@ function getDeviceTypeSummary(devices: Device[], rooms: Room[], categoryLabels: 
         label,
         count: effectiveQuantity,
         total: deviceTotal,
-        units: weightOf(device)
+        units: weightOf(device),
+        installationOnly: isInstallationOnly(device)
       });
     }
   });
@@ -598,16 +605,17 @@ export async function exportToPDF({
         ? device.protocol.charAt(0).toUpperCase() + device.protocol.slice(1)
         : '-';
 
+      const installationOnly = isInstallationOnly(device);
       tableData.push([
         label,
         protocolDisplay,
         device.category === 'cat6_cable' && device.cable_length 
           ? `${device.cable_length}m` 
           : device.quantity.toString(),
-        `EGP ${formatCurrency(device.unit_price)}`,
-        `EGP ${formatCurrency(subtotal)}`,
-        `${vatPercentage}%`,
-        `EGP ${formatCurrency(deviceTotal)}`
+        installationOnly ? '-' : `EGP ${formatCurrency(device.unit_price)}`,
+        installationOnly ? '-' : `EGP ${formatCurrency(subtotal)}`,
+        installationOnly ? '-' : `${vatPercentage}%`,
+        installationOnly ? '-' : `EGP ${formatCurrency(deviceTotal)}`
       ]);
 
       // Add installation note if exists
@@ -753,7 +761,7 @@ export async function exportToPDF({
     const groupTableData = group.devices.map(item => [
       item.label,
       item.count.toString(),
-      `EGP ${formatCurrency(item.total)}`
+      item.installationOnly ? '-' : `EGP ${formatCurrency(item.total)}`
     ]);
 
     groupTableData.push([
