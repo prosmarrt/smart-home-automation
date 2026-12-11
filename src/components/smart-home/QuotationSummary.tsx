@@ -15,7 +15,7 @@ import type { ClientInfoSectionRef } from './ClientInfoSection';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 import { typeLabel } from '@/hooks/useDeviceTypes';
 import ICUCalculatorPanel from '@/components/smart-home/ICUCalculatorPanel';
-import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule, isInstallationOnly, installationOnlyLabel, directInstallationPrice } from '@/utils/installationShare';
+import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule, isInstallationOnly, installationOnlyLabel, lineInstallationAmount, lineInstallationSourceText } from '@/utils/installationShare';
 import type { InstallWeightData } from '@/utils/installationShare';
 
 
@@ -33,6 +33,9 @@ interface DeviceTypeSummary {
   count: number;
   total: number;
   installationOnly?: boolean;
+  // Installation carried by an installation-only line, in EGP, and where it comes from.
+  installationAmount?: number;
+  installationSource?: string;
 }
 
 interface CategoryGroup {
@@ -234,11 +237,15 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
       const key = `${device.category}_${label}_${details}_${installationOnly ? 'installation_only' : ''}`;
       const effectiveQty = getEffectiveQuantity(device);
       const deviceTotal = getDeviceTotal(device);
+      // An installation-only line has no equipment total, so its row carries the installation it stands for.
+      const installationAmount = installationOnly ? lineInstallationAmount(device, weightData) : 0;
+      const installationSource = installationOnly ? lineInstallationSourceText(device, weightData) : '';
       
       if (summaryMap.has(key)) {
         const existing = summaryMap.get(key)!;
         existing.count += effectiveQty;
         existing.total += deviceTotal;
+        existing.installationAmount = (existing.installationAmount || 0) + installationAmount;
       } else {
         summaryMap.set(key, {
           category: device.category,
@@ -246,7 +253,9 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
           details,
           count: effectiveQty,
           total: deviceTotal,
-          installationOnly
+          installationOnly,
+          installationAmount,
+          installationSource
         });
       }
     });
@@ -594,12 +603,30 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
                           <TableCell className="text-center">{displayQty}</TableCell>
                           <TableCell className="text-right">
                             {installationOnly
-                              ? <span className="text-xs italic text-muted-foreground">Installation only · {directInstallationPrice(device) !== null ? `EGP ${(directInstallationPrice(device) as number).toFixed(2)}` : 'ICU rule'}</span>
+                              ? <span className="text-xs italic text-muted-foreground">No equipment price</span>
                               : `EGP ${device.unit_price.toFixed(2)}`}
                           </TableCell>
                           <TableCell className="text-right">{installationOnly ? '—' : `EGP ${subtotal.toFixed(2)}`}</TableCell>
                           <TableCell className="text-center">{installationOnly ? '—' : `${vatPercentage}%`}</TableCell>
-                          <TableCell className="text-right font-medium">{installationOnly ? '—' : `EGP ${deviceTotal.toFixed(2)}`}</TableCell>
+                          <TableCell className="text-right font-medium">
+                            {installationOnly
+                              ? (() => {
+                                  if (!weightLoaded) return <span className="text-xs italic text-muted-foreground">…</span>;
+                                  const amount = lineInstallationAmount(device, weightData);
+                                  if (amount <= 0) {
+                                    return <span className="text-xs font-medium text-amber-600 dark:text-amber-400">No ICU rule</span>;
+                                  }
+                                  return (
+                                    <div>
+                                      <div>EGP {amount.toFixed(2)}</div>
+                                      <div className="text-[11px] font-normal italic text-muted-foreground">
+                                        Installation, {lineInstallationSourceText(device, weightData)}
+                                      </div>
+                                    </div>
+                                  );
+                                })()
+                              : `EGP ${deviceTotal.toFixed(2)}`}
+                          </TableCell>
                         </TableRow>
                       );
                     })}
@@ -749,7 +776,16 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
                       <TableCell className="text-right">{item.count}</TableCell>
                       <TableCell className="text-right">
                         {item.installationOnly
-                          ? <span className="text-xs italic text-muted-foreground">Installation only</span>
+                          ? (item.installationAmount && item.installationAmount > 0
+                            ? (
+                              <div>
+                                <div>EGP {item.installationAmount.toFixed(2)}</div>
+                                <div className="text-[11px] font-normal italic text-muted-foreground">
+                                  Installation, {item.installationSource}
+                                </div>
+                              </div>
+                            )
+                            : <span className="text-xs italic text-muted-foreground">Installation only · no ICU rule</span>)
                           : `EGP ${item.total.toFixed(2)}`}
                       </TableCell>
                     </TableRow>

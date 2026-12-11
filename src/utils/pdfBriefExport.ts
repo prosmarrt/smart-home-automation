@@ -14,7 +14,8 @@ import autoTable from 'jspdf-autotable';
 import type { Device, Room, ClientInfo } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
 import smartSystemsLogoImage from '/smart-systems-logo-transparent.png';
-import { isInstallationOnly, INSTALLATION_ONLY_TEXT, directInstallationPrice } from '@/utils/installationShare';
+import { isInstallationOnly, INSTALLATION_ONLY_TEXT, loadInstallWeightData, lineInstallationAmount, lineInstallationSourceText } from '@/utils/installationShare';
+import type { InstallWeightData } from '@/utils/installationShare';
 import { withDeviceBrand } from '@/utils/brands';
 
 export interface BriefPDFOptions {
@@ -120,10 +121,7 @@ function baseDeviceLabel(device: Device, extraLabels: Record<string, string> = {
   // Client-supplied device: the line carries installation only
   if (isInstallationOnly(device)) {
     const base = device.device_name || getL(device.category);
-    const direct = directInstallationPrice(device);
-    // The amount typed on the line is the installation it carries, so the client sees it here
-    const installation = direct !== null ? ` · installation EGP ${direct.toFixed(2)}` : '';
-    return `${base} — ${INSTALLATION_ONLY_TEXT} (client supplies the lock)${installation}`;
+    return `${base} — ${INSTALLATION_ONLY_TEXT} (client supplies the lock)`;
   }
 
   // Device with explicit name
@@ -170,11 +168,24 @@ function baseDeviceLabel(device: Device, extraLabels: Record<string, string> = {
 }
 
 /** Aggregate devices by label+price, keeping category for grouping. */
+interface BriefRow {
+  label: string;
+  qty: number;
+  unitPrice: number;
+  lineTotal: number;
+  category: string;
+  installationOnly: boolean;
+  // Installation an installation-only line stands for, in EGP, and where it comes from.
+  installAmount: number;
+  installSource: string;
+}
+
 function aggregateDevices(
   devices: Device[],
-  extraLabels: Record<string, string> = {}
-): { label: string; qty: number; unitPrice: number; lineTotal: number; category: string; installationOnly: boolean }[] {
-  const map = new Map<string, { label: string; qty: number; unitPrice: number; lineTotal: number; category: string; installationOnly: boolean }>();
+  extraLabels: Record<string, string> = {},
+  weightData: InstallWeightData = { items: [], rate: 0 }
+): BriefRow[] {
+  const map = new Map<string, BriefRow>();
   for (const d of devices) {
     const label = deviceLabel(d, extraLabels);
     const qty = d.category === 'cat6_cable' && d.cable_length ? d.cable_length : d.quantity;
@@ -183,8 +194,19 @@ function aggregateDevices(
     if (existing) {
       existing.qty += qty;
       existing.lineTotal += d.unit_price * qty;
+      existing.installAmount += existing.installationOnly ? lineInstallationAmount(d, weightData) : 0;
     } else {
-      map.set(key, { label, qty, unitPrice: d.unit_price, lineTotal: d.unit_price * qty, category: d.category, installationOnly: isInstallationOnly(d) });
+      const installationOnly = isInstallationOnly(d);
+      map.set(key, {
+        label,
+        qty,
+        unitPrice: d.unit_price,
+        lineTotal: d.unit_price * qty,
+        category: d.category,
+        installationOnly,
+        installAmount: installationOnly ? lineInstallationAmount(d, weightData) : 0,
+        installSource: installationOnly ? lineInstallationSourceText(d, weightData) : '',
+      });
     }
   }
   return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
@@ -359,7 +381,9 @@ export async function exportBriefToPDF({
   }
 
   // ── devices table — grouped by section ───────────────────────────────────
-  const allRows = aggregateDevices(devices, categoryLabels);
+  // The ICU table is read here so an installation-only line can print the installation it stands for.
+  const installWeightData = await loadInstallWeightData();
+  const allRows = aggregateDevices(devices, categoryLabels, installWeightData);
 
   // Assign each row to a section (last section = Other catches anything unmatched)
   const grouped = SECTION_GROUPS.map(sg => ({
@@ -383,7 +407,11 @@ export async function exportBriefToPDF({
   doc.setFontSize(8.5);
   const widestMoney = Math.max(
     0,
-    ...allRows.flatMap((r) => [`EGP ${fmt(r.unitPrice)}`, `EGP ${fmt(r.lineTotal)}`]).map((t) => doc.getTextWidth(t)),
+    ...allRows.flatMap((r) => [
+      `EGP ${fmt(r.unitPrice)}`,
+      `EGP ${fmt(r.lineTotal)}`,
+      ...(r.installationOnly ? [`EGP ${fmt(r.installAmount)}`] : []),
+    ]).map((t) => doc.getTextWidth(t)),
     ...grouped.map((g) => `EGP ${fmt(g.rows.reduce((s, r) => s + r.lineTotal, 0))}`).map((t) => doc.getTextWidth(t)),
   );
   const moneyColW = Math.min(44, widestMoney + 7);
@@ -402,7 +430,15 @@ export async function exportBriefToPDF({
       ],
       ['#', 'Device', 'Qty', 'Unit Price', 'Total']],
       body: [
-        ...group.rows.map((r) => [rowCounter++, r.label, r.qty, r.installationOnly ? '-' : `EGP ${fmt(r.unitPrice)}`, r.installationOnly ? '-' : `EGP ${fmt(r.lineTotal)}`]),
+        ...group.rows.map((r) => [
+          rowCounter++,
+          r.label,
+          r.qty,
+          r.installationOnly ? '-' : `EGP ${fmt(r.unitPrice)}`,
+          r.installationOnly
+            ? (r.installAmount > 0 ? `EGP ${fmt(r.installAmount)}` : '-')
+            : `EGP ${fmt(r.lineTotal)}`,
+        ]),
         [{ content: 'Section Subtotal', colSpan: 4, styles: { halign: 'right', fontStyle: 'bold', fillColor: [245, 247, 250], fontSize: 8.5 } }, { content: `EGP ${fmt(subtotal)}`, styles: { halign: 'right', fontStyle: 'bold', fillColor: [245, 247, 250], fontSize: 8.5 } }],
       ],
       margin: { left: margin, right: margin },
@@ -432,6 +468,25 @@ export async function exportBriefToPDF({
 
     // @ts-expect-error jspdf-autotable extends doc
     y = doc.lastAutoTable.finalY + 3;
+  }
+
+  // An installation-only line has no equipment price, so its Total cell carries the installation it stands for.
+  // One line under the table says that, so the number can never be read as equipment money.
+  if (allRows.some((r) => r.installationOnly)) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7);
+    doc.setTextColor(100, 100, 100);
+    const note = 'Installation-only lines carry no equipment price: the amount in the Total column is the installation for that line, either typed on the line or taken from the smart lock ICU rule. It is already part of the Installation & Commissioning total, not of the section subtotal.';
+    const noteLines = doc.splitTextToSize(note, pw - margin * 2);
+    const noteH = noteLines.length * 3.4 + 3;
+    if (y + noteH > ph - 20) {
+      doc.addPage();
+      y = 20;
+    }
+    doc.text(noteLines, margin, y + 3);
+    y += noteH;
+    doc.setTextColor(0, 0, 0);
+    doc.setFont('helvetica', 'normal');
   }
 
   // ── footer: services + grand total ───────────────────────────────────────

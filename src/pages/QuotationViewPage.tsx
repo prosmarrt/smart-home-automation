@@ -34,7 +34,8 @@ import QuotationPriceUpdatePanel from '@/components/smart-home/QuotationPriceUpd
 import CostAnalysisTab from '@/components/smart-home/CostAnalysisTab';
 import prosmartLogoImage from '/prosmart-logo.png';
 import { printPaymentReceipt } from '@/utils/paymentReceipt';
-import { isInstallationOnly, directInstallationPrice } from '@/utils/installationShare';
+import { isInstallationOnly, loadInstallWeightData, lineInstallationAmount, lineInstallationSourceText } from '@/utils/installationShare';
+import type { InstallWeightData } from '@/utils/installationShare';
 import { brandForLine } from '@/utils/brands';
 
 export default function QuotationViewPage() {
@@ -73,6 +74,15 @@ export default function QuotationViewPage() {
   });
   const [isSavingClient, setIsSavingClient] = useState(false);
   const [clientSaved, setClientSaved] = useState(false);
+  // The ICU table, so an installation-only line can print the installation it stands for instead of a dash.
+  const [weightData, setWeightData] = useState<InstallWeightData>({ items: [], rate: 0 });
+  const [weightLoaded, setWeightLoaded] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    loadInstallWeightData().then((d) => { if (live) { setWeightData(d); setWeightLoaded(true); } });
+    return () => { live = false; };
+  }, []);
   const { toast } = useToast();
   const navigate = useNavigate();
 
@@ -1832,9 +1842,7 @@ export default function QuotationViewPage() {
                                   className="h-8 w-28 ml-auto"
                                 />
                               ) : installationOnly ? (
-                                <span className="text-xs italic text-muted-foreground">
-                                  Installation only · {directInstallationPrice(device) !== null ? `EGP ${(directInstallationPrice(device) as number).toFixed(2)}` : 'ICU rule'}
-                                </span>
+                                <span className="text-xs italic text-muted-foreground">No equipment price</span>
                               ) : (
                                 <div className="flex items-center justify-end gap-1.5">
                                   <span>{formatCurrency(device.unit_price || 0)}</span>
@@ -1877,7 +1885,22 @@ export default function QuotationViewPage() {
                                 </div>
                               )}
                             </TableCell>
-                            <TableCell className="text-right font-semibold">{installationOnly ? '—' : formatCurrency(total)}</TableCell>
+                            <TableCell className="text-right font-semibold">
+                              {installationOnly
+                                ? (!weightLoaded
+                                  ? <span className="text-xs italic text-muted-foreground">…</span>
+                                  : lineInstallationAmount(device, weightData) > 0
+                                    ? (
+                                      <div>
+                                        <div>EGP {lineInstallationAmount(device, weightData).toFixed(2)}</div>
+                                        <div className="text-[11px] font-normal italic text-muted-foreground">
+                                          Installation, {lineInstallationSourceText(device, weightData)}
+                                        </div>
+                                      </div>
+                                    )
+                                    : <span className="text-xs font-medium text-amber-600 dark:text-amber-400">No ICU rule</span>)
+                                : formatCurrency(total)}
+                            </TableCell>
                             <TableCell>
                               <Input
                                 type="text"
@@ -2607,13 +2630,24 @@ export default function QuotationViewPage() {
                                 <TableCell className="text-right">{device.quantity || 1}</TableCell>
                                 <TableCell className="text-right">
                                   {installationOnly
-                                    ? <span className="text-xs italic text-muted-foreground">
-                                        Installation only · {directInstallationPrice(device) !== null ? `EGP ${(directInstallationPrice(device) as number).toFixed(2)}` : 'ICU rule'}
-                                      </span>
+                                    ? <span className="text-xs italic text-muted-foreground">No equipment price</span>
                                     : formatCurrency(device.unit_price || 0)}
                                 </TableCell>
                                 <TableCell className="text-right">{installationOnly ? '—' : `${device.vat_rate || 0}%`}</TableCell>
-                                <TableCell className="text-right font-semibold">{installationOnly ? '—' : formatCurrency(total)}</TableCell>
+                                <TableCell className="text-right font-semibold">
+                                  {installationOnly
+                                    ? (weightLoaded && lineInstallationAmount(device, weightData) > 0
+                                      ? (
+                                        <div>
+                                          <div>EGP {lineInstallationAmount(device, weightData).toFixed(2)}</div>
+                                          <div className="text-[11px] font-normal italic text-muted-foreground">
+                                            Installation, {lineInstallationSourceText(device, weightData)}
+                                          </div>
+                                        </div>
+                                      )
+                                      : <span className="text-xs italic text-muted-foreground">No ICU rule</span>)
+                                    : formatCurrency(total)}
+                                </TableCell>
                               </TableRow>
                             );
                           })}

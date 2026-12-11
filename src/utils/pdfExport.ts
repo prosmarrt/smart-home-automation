@@ -80,7 +80,7 @@ import { typeSuffix } from '@/utils/deviceTypeText';
 import { brandForLine } from '@/utils/brands';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { loadInstallWeightData, makeWeightOf, isInstallationOnly, installationOnlyLabel, directInstallationPrice } from '@/utils/installationShare';
+import { loadInstallWeightData, makeWeightOf, isInstallationOnly, installationOnlyLabel, lineInstallationAmount, lineInstallationSourceText } from '@/utils/installationShare';
 import { drawQuotationNote } from '@/utils/quotationNote';
 import type { Device, Room, ClientInfo, DiscountType, Payment } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
@@ -452,7 +452,8 @@ export async function exportToPDF({
   const devicesSubtotal = devices.reduce((sum, d) => sum + (d.quantity * d.unit_price), 0);
   // The installation / service fee is split by installation units (ICU), not by price.
   // Items without installation (hard disk, memory card, anything not in the ICU list) carry none.
-  const weightOf = makeWeightOf(devices, await loadInstallWeightData());
+  const installWeightData = await loadInstallWeightData();
+  const weightOf = makeWeightOf(devices, installWeightData);
   const installUnitsOf = (list: Device[]) => list.reduce((sum, d) => sum + weightOf(d), 0);
   const installUnitsTotal = installUnitsOf(devices);
   const vatAmount = devicesSubtotal * (vatPercentage / 100);
@@ -608,6 +609,8 @@ export async function exportToPDF({
         : '-';
 
       const installationOnly = isInstallationOnly(device);
+      // An installation-only line has no equipment money, so its row prints the installation it stands for
+      const lineInstallation = installationOnly ? lineInstallationAmount(device, installWeightData) : 0;
       tableData.push([
         label,
         protocolDisplay,
@@ -617,27 +620,28 @@ export async function exportToPDF({
         installationOnly ? '-' : `EGP ${formatCurrency(device.unit_price)}`,
         installationOnly ? '-' : `EGP ${formatCurrency(subtotal)}`,
         installationOnly ? '-' : `${vatPercentage}%`,
-        installationOnly ? '-' : `EGP ${formatCurrency(deviceTotal)}`
+        installationOnly
+          ? (lineInstallation > 0 ? `EGP ${formatCurrency(lineInstallation)}` : '-')
+          : `EGP ${formatCurrency(deviceTotal)}`
       ]);
 
-      // Installation-only line: the client sees the installation charged for that line
+      // Installation-only line: the client sees the installation charged for that line, and where it comes from
       if (installationOnly) {
-        const direct = directInstallationPrice(device);
-        if (direct !== null) {
-          tableData.push([
-            {
-              content: `Installation for this line: EGP ${formatCurrency(direct)}`,
-              colSpan: 7,
-              styles: {
-                fontSize: 8,
-                textColor: [100, 100, 100],
-                fontStyle: 'italic',
-                fillColor: [250, 250, 250],
-                cellPadding: { top: 2, right: 4, bottom: 2, left: 8 }
-              }
+        tableData.push([
+          {
+            content: lineInstallation > 0
+              ? `Installation only: EGP ${formatCurrency(lineInstallation)} is the installation for this line (${lineInstallationSourceText(device, installWeightData)}). It carries no equipment price and no equipment VAT, and it is already inside the Service Fee below, not in the room subtotal.`
+              : 'Installation only: this line has no ICU rule yet, so it carries no installation.',
+            colSpan: 7,
+            styles: {
+              fontSize: 8,
+              textColor: [100, 100, 100],
+              fontStyle: 'italic',
+              fillColor: [250, 250, 250],
+              cellPadding: { top: 2, right: 4, bottom: 2, left: 8 }
             }
-          ]);
-        }
+          }
+        ]);
       }
 
       // Add installation note if exists
@@ -783,7 +787,9 @@ export async function exportToPDF({
     const groupTableData = group.devices.map(item => [
       item.label,
       item.count.toString(),
-      item.installationOnly ? '-' : `EGP ${formatCurrency(item.total)}`
+      item.installationOnly
+        ? ((item.units ?? 0) > 0 ? `EGP ${formatCurrency(item.units ?? 0)}` : '-')
+        : `EGP ${formatCurrency(item.total)}`
     ]);
 
     groupTableData.push([

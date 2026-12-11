@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule, hasICURule, isInstallationOnly, installationOnlyLabel, directInstallationPrice } from '@/utils/installationShare';
+import { loadInstallWeightData, makeWeightOf, devicesWithoutICURule, hasICURule, isInstallationOnly, installationOnlyLabel, lineInstallationAmount, lineInstallationSourceText } from '@/utils/installationShare';
 import type { InstallWeightData } from '@/utils/installationShare';
 import { AlertCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -26,6 +26,9 @@ interface DeviceWithCosts {
   notes: string;
   noICURule: boolean;
   installationOnly: boolean;
+  // Installation an installation-only line stands for, in EGP, and where it comes from.
+  lineInstallation: number;
+  lineInstallationSource: string;
 }
 
 interface CategoryBreakdown {
@@ -107,10 +110,10 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
 
     // Installation-only line: show where its installation comes from, the amount typed on it or the ICU rule
     if (isInstallationOnly(device)) {
-      const direct = directInstallationPrice(device);
-      notes.push(direct !== null
-        ? `Installation: EGP ${direct.toFixed(2)} (set on the line)`
-        : 'Installation: from the ICU rule');
+      const amount = lineInstallationAmount(device, weightData);
+      notes.push(amount > 0
+        ? `Installation: EGP ${amount.toFixed(2)} (${lineInstallationSourceText(device, weightData)})`
+        : 'Installation: no ICU rule yet');
     }
     
     return notes.join(', ') || '-';
@@ -177,7 +180,9 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
         totalPrice,
         notes: getDeviceNotes(device),
         noICURule: weightLoaded && !hasICURule(device, weightData),
-        installationOnly
+        installationOnly,
+        lineInstallation: installationOnly ? lineInstallationAmount(device, weightData) : 0,
+        lineInstallationSource: installationOnly ? lineInstallationSourceText(device, weightData) : ''
       };
 
       // Check if device name contains "camera" (case-insensitive)
@@ -363,7 +368,20 @@ export default function PricingBreakdown({ devices }: PricingBreakdownProps) {
                           )}
                         </TableCell>
                         <TableCell className="text-right font-medium">
-                          {device.installationOnly ? '—' : formatCurrency(device.totalPrice)}
+                          {device.installationOnly
+                            ? (!weightLoaded
+                              ? <span className="text-xs italic text-muted-foreground">…</span>
+                              : device.lineInstallation > 0
+                              ? (
+                                <div>
+                                  <div>EGP {formatCurrency(device.lineInstallation)}</div>
+                                  <div className="text-[11px] font-normal italic text-muted-foreground">
+                                    Installation, {device.lineInstallationSource}
+                                  </div>
+                                </div>
+                              )
+                              : <span className="text-xs italic text-muted-foreground">Installation only · no ICU rule</span>)
+                            : formatCurrency(device.totalPrice)}
                         </TableCell>
                         <TableCell className="text-muted-foreground text-sm">{device.notes}</TableCell>
                       </TableRow>

@@ -112,6 +112,31 @@ export function installationOnlyPriceText(device: Device): string {
   return direct !== null ? `EGP ${direct.toFixed(2)}` : 'from the ICU rule';
 }
 
+// ── The installation amount shown on the line itself ───────────────────────
+// An installation-only line carries no equipment price, so its row has no number of its own unless the
+// installation is printed on it. This is that number, in EGP: the amount typed on the line, or the smart
+// lock ICU rule it falls back to (ICU value x quantity x rate, a fixed-price rule counting as its fixed
+// price). 0 means neither, so the line still has no installation.
+export function lineInstallationAmount(device: Device, data: InstallWeightData): number {
+  return installWeight(device, data);
+}
+
+// Where that amount comes from, so the row can say it next to the number.
+export type LineInstallationSource = 'typed' | 'icu' | 'none';
+
+export function lineInstallationSource(device: Device, data: InstallWeightData): LineInstallationSource {
+  if (directInstallationPrice(device) !== null) return 'typed';
+  return matchItem(device, data.items) ? 'icu' : 'none';
+}
+
+// Short caption printed under the amount: "set on the line" / "from the ICU rule" / "no ICU rule yet".
+export function lineInstallationSourceText(device: Device, data: InstallWeightData): string {
+  const source = lineInstallationSource(device, data);
+  if (source === 'typed') return 'set on the line';
+  if (source === 'icu') return 'from the ICU rule';
+  return 'no ICU rule yet';
+}
+
 // Equipment price of a line: zero for an installation-only line, whatever the row carries.
 export function equipmentPrice(device: Device): number {
   return isInstallationOnly(device) ? 0 : Number(device.unit_price) || 0;

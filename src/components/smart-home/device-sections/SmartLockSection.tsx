@@ -9,7 +9,8 @@ import { devicesApi, devicePricesApi } from '@/db/api';
 import { Device, Room, SmartLockBrand, Protocol } from '@/types/types';
 import { toast } from 'sonner';
 import { Checkbox } from '@/components/ui/checkbox';
-import { isInstallationOnly, directInstallationPrice, INSTALLATION_ONLY_TEXT } from '@/utils/installationShare';
+import { isInstallationOnly, directInstallationPrice, INSTALLATION_ONLY_TEXT, loadInstallWeightData, lineInstallationAmount, lineInstallationSourceText } from '@/utils/installationShare';
+import type { InstallWeightData } from '@/utils/installationShare';
 
 interface SmartLockSectionProps {
   rooms: Room[];
@@ -56,6 +57,15 @@ export default function SmartLockSection({
   const [installationOnly, setInstallationOnly] = useState(false);
   // Installation typed on an installation-only line. Empty = the smart lock ICU rule.
   const [installationPrice, setInstallationPrice] = useState('');
+  // The ICU table, so the line can show the amount it falls back to instead of only naming the rule.
+  const [weightData, setWeightData] = useState<InstallWeightData>({ items: [], rate: 0 });
+  const [weightLoaded, setWeightLoaded] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    loadInstallWeightData().then((d) => { if (live) { setWeightData(d); setWeightLoaded(true); } });
+    return () => { live = false; };
+  }, []);
 
   const smartLockDevices = devices.filter(d => d.category === 'smart_lock');
 
@@ -565,7 +575,9 @@ export default function SmartLockSection({
                           <p className="text-[11px] text-muted-foreground">
                             {directInstallationPrice(device) !== null
                               ? 'This amount is the installation for this line'
-                              : 'Empty = the smart lock ICU rule'}
+                              : weightLoaded && lineInstallationAmount(device, weightData) > 0
+                                ? `Empty = the smart lock ICU rule (EGP ${lineInstallationAmount(device, weightData).toFixed(2)})`
+                                : 'Empty = the smart lock ICU rule'}
                           </p>
                         </div>
                       ) : (
@@ -587,9 +599,18 @@ export default function SmartLockSection({
                         </Label>
                         <div className="text-lg font-semibold text-primary">
                           {isInstallationOnly(device)
-                            ? (directInstallationPrice(device) !== null
-                              ? `EGP ${(directInstallationPrice(device) as number).toFixed(2)}`
-                              : <span className="text-sm font-medium text-muted-foreground italic">From the ICU rule</span>)
+                            ? (!weightLoaded
+                              ? <span className="text-sm font-medium text-muted-foreground italic">…</span>
+                              : lineInstallationAmount(device, weightData) > 0
+                                ? (
+                                  <div>
+                                    <div>EGP {lineInstallationAmount(device, weightData).toFixed(2)}</div>
+                                    <div className="text-[11px] font-normal italic text-muted-foreground">
+                                      Installation, {lineInstallationSourceText(device, weightData)}
+                                    </div>
+                                  </div>
+                                )
+                                : <span className="text-sm font-medium text-amber-600 dark:text-amber-400">No ICU rule yet</span>)
                             : `EGP ${(device.quantity * device.unit_price).toFixed(2)}`}
                         </div>
                       </div>
