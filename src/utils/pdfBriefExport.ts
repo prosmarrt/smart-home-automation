@@ -640,9 +640,9 @@ export async function exportBriefToPDF({
 
   // General Terms
   sectionTitle('General Terms');
-  bullet('All devices are under warranty for 1 year from delivery date');
+  bullet('All devices are under warranty for 18 months from delivery date');
   bullet('Warranty is against manufacturing faults and not against misuse');
-  bullet('Maintenance after warranty will be calculated @ 10% from total offer above and excludes all spare parts');
+  bullet('Maintenance after warranty will be calculated @ 10% from total offer above and excludes all spare parts, and is optional under a separate maintenance contract');
   ty += 4;
 
   // Acceptance block

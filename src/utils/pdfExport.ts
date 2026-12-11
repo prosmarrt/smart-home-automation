@@ -1137,11 +1137,11 @@ export async function exportToPDF({
   
   doc.setFontSize(10);
   doc.setFont('helvetica', 'normal');
-  doc.text('• All devices are under warranty for 1 year from delivery date', 20, yPosition);
+  doc.text('• All devices are under warranty for 18 months from delivery date', 20, yPosition);
   yPosition += 6;
   doc.text('• Warranty is against manufacturing faults and not against misuse', 20, yPosition);
   yPosition += 6;
-  const maintenanceText = '• Maintenance after warranty will be calculated @ 10% from total offer above and excludes all spare parts';
+  const maintenanceText = '• Maintenance after warranty will be calculated @ 10% from total offer above and excludes all spare parts, and is optional under a separate maintenance contract';
   const maintenanceLines = doc.splitTextToSize(maintenanceText, pageWidth - 25);
   doc.text(maintenanceLines, 20, yPosition);
   yPosition += maintenanceLines.length * 6;
