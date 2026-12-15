@@ -7,7 +7,7 @@ import { exportAnalyticsToExcel, exportFullFinancialReportToExcel } from '@/util
 import MonthlyFinancialsCard from './MonthlyFinancialsCard';
 import TechnicianLabourCard from './TechnicianLabourCard';
 import { StatusBadge } from './StatusBadge';
-import { loadLabourStore } from '@/utils/technicianLabour';
+import { useQuotationLabour } from '@/hooks/useQuotationLabour';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -64,6 +64,7 @@ export { StatusBadge } from './StatusBadge';
 
 export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }: Props) {
   const navigate = useNavigate();
+  const labour = useQuotationLabour();
 
   const stats = useMemo(() => {
     const revenueQuotations = quotations.filter(q => REVENUE_STATUSES.includes(q.status));
@@ -215,7 +216,7 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
       </div>
 
       <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => exportAnalyticsToExcel({ quotations, totalExpenses, labour: loadLabourStore() })}>
+        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => exportAnalyticsToExcel({ quotations, totalExpenses, labour: labour.store })}>
           <BarChart2 className="h-4 w-4" />
           Export Analytics
         </Button>
@@ -223,7 +224,7 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
           try {
             const expenses = await expensesApi.list();
             const freshTotalExpenses = expenses.reduce((sum, e) => sum + Number(e.amount), 0);
-            await exportFullFinancialReportToExcel({ quotations, totalExpenses: freshTotalExpenses, expenses, labour: loadLabourStore() });
+            await exportFullFinancialReportToExcel({ quotations, totalExpenses: freshTotalExpenses, expenses, labour: labour.store });
           } catch (error) {
             console.error('Failed to load expenses for financial report:', error);
           }
@@ -234,7 +235,7 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
       </div>
 
       {/* ── Month by month: expenses, invoiced quotations, installation & visit fees ── */}
-      <MonthlyFinancialsCard quotations={quotations} />
+      <MonthlyFinancialsCard quotations={quotations} labourStore={labour.store} />
 
       {/* ── KPI row ───────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -255,7 +256,7 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
       </div>
 
       {/* ── Technician labour cost (internal only, never on client documents) ── */}
-      <TechnicianLabourCard quotations={quotations} />
+      <TechnicianLabourCard quotations={quotations} labour={labour} />
 
       {/* ── Profit Bridge: Gross → Expenses → Net ─────────────────────────── */}
       <Card>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarRange, Download, Loader2 } from 'lucide-react';
 import type { Quotation } from '@/types/types';
+import { hasLabour, summariseJob, type LabourStore } from '@/utils/technicianLabour';
 import { expensesApi, quotationStatusAuditApi } from '@/db/api';
 import type { Expense } from '@/db/api';
 import {
@@ -16,7 +17,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 const fmt = (v: number) => new Intl.NumberFormat('en-EG', { maximumFractionDigits: 0 }).format(v);
 const dash = (v: number) => (v ? fmt(v) : '-');
 
-export default function MonthlyFinancialsCard({ quotations }: { quotations: Quotation[] }) {
+export default function MonthlyFinancialsCard({
+  quotations,
+  labourStore,
+}: {
+  quotations: Quotation[];
+  /** Internal technician labour per quotation, from the Analytics labour panel. */
+  labourStore?: LabourStore;
+}) {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [transitions, setTransitions] = useState<InvoiceTransition[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,9 +52,24 @@ export default function MonthlyFinancialsCard({ quotations }: { quotations: Quot
   }, []);
 
   const years = useMemo(() => availableYears(quotations, expenses, transitions), [quotations, expenses, transitions]);
+
+  // Internal crew cost per quotation, bucketed with the same month rule as the fees below.
+  const labourByQuotation = useMemo(() => {
+    const map: Record<string, number> = {};
+    if (!labourStore) return map;
+    for (const q of quotations) {
+      const job = labourStore.jobs[q.id];
+      if (job && hasLabour(job)) {
+        const cost = summariseJob(job, q).labourCost;
+        if (cost) map[q.id] = cost;
+      }
+    }
+    return map;
+  }, [labourStore, quotations]);
+
   const data = useMemo(
-    () => buildMonthlyFinancials({ quotations, expenses, transitions, year }),
-    [quotations, expenses, transitions, year]
+    () => buildMonthlyFinancials({ quotations, expenses, transitions, year, labourByQuotation }),
+    [quotations, expenses, transitions, year, labourByQuotation]
   );
   const approxDates = data.invoicedLines.filter((l) => l.dateSource.includes('no invoice record')).length;
   const sum = (f: (m: string) => number) => data.months.reduce((s, m) => s + f(m), 0);
@@ -205,18 +228,28 @@ export default function MonthlyFinancialsCard({ quotations }: { quotations: Quot
                       <TableHead className="text-right">Installation</TableHead>
                       <TableHead className="text-right">Visits</TableHead>
                       <TableHead className="text-right">Total Fees</TableHead>
+                      <TableHead className="text-right whitespace-nowrap">
+                        Technician Labour <span className="font-normal text-muted-foreground">(internal)</span>
+                      </TableHead>
+                      <TableHead className="text-right">Net</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {data.months.map((m) => {
                       const i = data.invoicedByMonth[m]?.installation ?? 0;
                       const v = data.invoicedByMonth[m]?.visit ?? 0;
+                      const l = data.labourByMonth[m] ?? 0;
+                      const net = i + v - l;
                       return (
                         <TableRow key={m}>
                           <TableCell className="font-medium">{monthLabel(m)}</TableCell>
                           <TableCell className="text-right tabular-nums">{dash(i)}</TableCell>
                           <TableCell className="text-right tabular-nums">{dash(v)}</TableCell>
                           <TableCell className="text-right tabular-nums font-semibold">{dash(i + v)}</TableCell>
+                          <TableCell className="text-right tabular-nums text-destructive">{dash(l)}</TableCell>
+                          <TableCell className={`text-right tabular-nums font-semibold ${net < 0 ? 'text-destructive' : ''}`}>
+                            {net ? fmt(net) : '-'}
+                          </TableCell>
                         </TableRow>
                       );
                     })}
@@ -229,6 +262,15 @@ export default function MonthlyFinancialsCard({ quotations }: { quotations: Quot
                       <TableCell className="text-right tabular-nums font-semibold">
                         {fmt(sum((m) => (data.invoicedByMonth[m]?.installation ?? 0) + (data.invoicedByMonth[m]?.visit ?? 0)))}
                       </TableCell>
+                      <TableCell className="text-right tabular-nums font-semibold text-destructive">
+                        {fmt(sum((m) => data.labourByMonth[m] ?? 0))}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums font-semibold">
+                        {fmt(
+                          sum((m) => (data.invoicedByMonth[m]?.installation ?? 0) + (data.invoicedByMonth[m]?.visit ?? 0))
+                          - sum((m) => data.labourByMonth[m] ?? 0),
+                        )}
+                      </TableCell>
                     </TableRow>
                   </TableFooter>
                 </Table>
@@ -238,6 +280,8 @@ export default function MonthlyFinancialsCard({ quotations }: { quotations: Quot
             <p className="mt-3 text-xs text-muted-foreground">
               Amounts in EGP. Invoiced = Invoiced and Partially Paid quotations, placed in the month they were invoiced.
               Fees are the installation and visit prices of those quotations.
+              Technician labour is ProSmart's own crew cost (internal only, never on a client document), placed in the same
+              month as the quotation it belongs to; Net = Total Fees − Technician Labour.
               {approxDates > 0 && ` ${approxDates} quotation(s) have no invoice record, so their approval or created date is used (marked in the Excel file).`}
             </p>
           </Tabs>

@@ -6,6 +6,7 @@ export interface InvoiceTransition { quotation_id: string; to_status: string; cr
 
 export interface InvoicedLine {
   month: string; // YYYY-MM
+  quotationId: string;
   date: string; // YYYY-MM-DD
   dateSource: string;
   projectCode: string;
@@ -16,6 +17,8 @@ export interface InvoicedLine {
   installation: number;
   visit: number;
   paid: number;
+  /** Internal technician labour cost for this quotation (never client-facing). */
+  labour: number;
 }
 
 export interface MonthlyFinancials {
@@ -27,6 +30,8 @@ export interface MonthlyFinancials {
   expenseLines: { month: string; date: string; name: string; category: string; vendor: string; amount: number; notes: string }[];
   invoicedLines: InvoicedLine[];
   invoicedByMonth: Record<string, { count: number; total: number; installation: number; visit: number }>;
+  /** Internal technician labour per month, summed over the invoiced quotations of that month. */
+  labourByMonth: Record<string, number>;
 }
 
 const n = (v: unknown) => Number(v ?? 0) || 0;
@@ -61,8 +66,10 @@ export function buildMonthlyFinancials(args: {
   expenses: Expense[];
   transitions: InvoiceTransition[];
   year: string; // 'all' or a 4-digit year
+  /** Quotation id -> internal technician labour cost, from the labour panel. */
+  labourByQuotation?: Record<string, number>;
 }): MonthlyFinancials {
-  const { quotations, expenses, transitions, year } = args;
+  const { quotations, expenses, transitions, year, labourByQuotation } = args;
   const inYear = (month: string) => year === 'all' || month.startsWith(year);
 
   // first time each quotation reached each status
@@ -89,17 +96,20 @@ export function buildMonthlyFinancials(args: {
     const month = date.slice(0, 7);
     if (!inYear(month)) continue;
     invoicedLines.push({
-      month, date, dateSource: source,
+      month, quotationId: q.id, date, dateSource: source,
       projectCode: q.project_code ?? '', client: q.client_name ?? '', invoiceNumber: q.invoice_number ?? '',
       status: q.status, total: n(q.total_amount), installation: n(q.installation_price), visit: n(q.visit_price), paid: n(q.total_paid),
+      labour: n(labourByQuotation?.[q.id]),
     });
   }
   invoicedLines.sort((a, b) => a.date.localeCompare(b.date) || a.projectCode.localeCompare(b.projectCode));
 
   const invoicedByMonth: MonthlyFinancials['invoicedByMonth'] = {};
+  const labourByMonth: MonthlyFinancials['labourByMonth'] = {};
   for (const l of invoicedLines) {
     const m = (invoicedByMonth[l.month] ??= { count: 0, total: 0, installation: 0, visit: 0 });
     m.count++; m.total += l.total; m.installation += l.installation; m.visit += l.visit;
+    if (l.labour) labourByMonth[l.month] = (labourByMonth[l.month] ?? 0) + l.labour;
   }
 
   // ── expenses ──
@@ -131,7 +141,7 @@ export function buildMonthlyFinancials(args: {
     months = keys.length ? monthRange(keys[0], keys[keys.length - 1]) : [];
   }
 
-  return { year, months, categories, expenseByMonth, expenseTotal, expenseLines, invoicedLines, invoicedByMonth };
+  return { year, months, categories, expenseByMonth, expenseTotal, expenseLines, invoicedLines, invoicedByMonth, labourByMonth };
 }
 
 /** Years that have any expense or invoiced quotation, newest first (for the year filter). */
@@ -199,12 +209,28 @@ export async function exportMonthlyFinancialsToExcel(d: MonthlyFinancials) {
   const fees: Record<string, string | number>[] = d.months.map((m) => {
     const i = d.invoicedByMonth[m]?.installation ?? 0;
     const v = d.invoicedByMonth[m]?.visit ?? 0;
-    return { Month: monthLabel(m), 'Installation Fees (EGP)': i, 'Visit Fees (EGP)': v, 'Total Fees (EGP)': i + v };
+    const l = d.labourByMonth[m] ?? 0;
+    return {
+      Month: monthLabel(m),
+      'Installation Fees (EGP)': i,
+      'Visit Fees (EGP)': v,
+      'Total Fees (EGP)': i + v,
+      'Technician Labour - internal (EGP)': l,
+      'Net (EGP)': i + v - l,
+    };
   });
   const ti = sum((m) => d.invoicedByMonth[m]?.installation ?? 0);
   const tv = sum((m) => d.invoicedByMonth[m]?.visit ?? 0);
-  fees.push({ Month: 'TOTAL', 'Installation Fees (EGP)': ti, 'Visit Fees (EGP)': tv, 'Total Fees (EGP)': ti + tv });
-  add('Installation & Visit Fees', fees, [14, 24, 18, 18]);
+  const tl = sum((m) => d.labourByMonth[m] ?? 0);
+  fees.push({
+    Month: 'TOTAL',
+    'Installation Fees (EGP)': ti,
+    'Visit Fees (EGP)': tv,
+    'Total Fees (EGP)': ti + tv,
+    'Technician Labour - internal (EGP)': tl,
+    'Net (EGP)': ti + tv - tl,
+  });
+  add('Installation & Visit Fees', fees, [14, 24, 18, 18, 30, 16]);
 
   // 5) the quotations behind the numbers
   add('Invoiced Quotations', d.invoicedLines.map((l) => ({
