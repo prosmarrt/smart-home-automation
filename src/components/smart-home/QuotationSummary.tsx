@@ -363,6 +363,7 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
         warrantyEndDate: editingQuotation?.warranty_end_date,
         payments: [],
         isInvoice: editingQuotation?.is_invoice || false,
+        invoiceNumber: editingQuotation?.invoice_number ?? null,
         categoryLabels
       });
       toast({

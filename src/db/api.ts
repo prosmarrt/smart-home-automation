@@ -1066,6 +1066,21 @@ export const quotationsApi = {
     return data;
   },
 
+  /**
+   * Give a quotation its invoice number (INV-YYYY-NNNN) and mark it invoiced.
+   * Used whenever a quotation becomes Invoiced, so no invoiced quotation is ever
+   * left without a number. Returns the number the quotation now carries.
+   */
+  async assignInvoiceNumber(quotationId: string): Promise<string> {
+    const { data, error } = await supabase.rpc('assign_invoice_number', {
+      p_quotation_id: quotationId
+    });
+
+    if (error) throw error;
+    if (!data) throw new Error('The database returned no invoice number');
+    return data as string;
+  },
+
   async getVersionHistory(quotationId: string): Promise<QuotationVersion[]> {
     // Get the current quotation
     const { data: currentQuotation, error: currentError } = await supabase

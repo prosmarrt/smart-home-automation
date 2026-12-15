@@ -342,6 +342,7 @@ export default function QuotationViewPage() {
         warrantyStartDate: quotation.warranty_start_date,
         warrantyEndDate: quotation.warranty_end_date,
         isInvoice: quotation.is_invoice,
+        invoiceNumber: quotation.invoice_number,
         categoryLabels
       });
       toast({

@@ -114,6 +114,8 @@ export interface PDFExportOptions {
   warrantyEndDate?: string | null;
   includeSmartSystemsLogo?: boolean;
   isInvoice?: boolean;
+  /** Printed on the invoice under the client details. */
+  invoiceNumber?: string | null;
   categoryLabels?: Record<string, string>;
   openInNewTab?: boolean;
   targetWindow?: Window | null;
@@ -435,6 +437,7 @@ export async function exportToPDF({
   warrantyEndDate = null,
   includeSmartSystemsLogo = true,
   isInvoice = false,
+  invoiceNumber = null,
   categoryLabels = {},
   openInNewTab = false,
   targetWindow = null,
@@ -537,6 +540,13 @@ export async function exportToPDF({
   yPosition += 5;
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
+
+  if (isInvoice && invoiceNumber) {
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Invoice No: ${invoiceNumber}`, 15, yPosition);
+    doc.setFont('helvetica', 'normal');
+    yPosition += 4;
+  }
 
   if (clientInfo) {
     if (clientInfo.project_code) {

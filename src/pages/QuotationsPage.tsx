@@ -51,6 +51,9 @@ export default function QuotationsPage() {
   // Filter & sort state
   const [filterStatuses, setFilterStatuses] = useState<QuotationStatus[]>([]);
   const [sortDir, setSortDir] = useState<'asc' | 'desc' | null>(null);
+  // Invoice-number order: the invoiced list should read in sequence, not by the
+  // date the quotation happened to be created.
+  const [invoiceSort, setInvoiceSort] = useState<'asc' | 'desc' | null>(null);
 
   // Bulk-select state
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -128,6 +131,7 @@ export default function QuotationsPage() {
         warrantyStartDate: fullQuotation.warranty_start_date,
         warrantyEndDate: fullQuotation.warranty_end_date,
         isInvoice: true,
+        invoiceNumber: fullQuotation.invoice_number,
         categoryLabels,
         openInNewTab: true,
         targetWindow: pdfWindow,
@@ -156,13 +160,30 @@ export default function QuotationsPage() {
   const applyStatusChange = async (quotation: Quotation, newStatus: QuotationStatus) => {
     setChangingStatusId(quotation.id);
     try {
+      // An invoiced quotation must carry an invoice number, so becoming Invoiced
+      // goes through the numbering first; a bare status write is not enough.
+      let invoiceNumber = quotation.invoice_number;
+      if (newStatus === 'Invoiced' && !invoiceNumber) {
+        invoiceNumber = await quotationsApi.assignInvoiceNumber(quotation.id);
+      }
       await quotationsApi.updateStatus(quotation.id, newStatus);
       await quotationStatusAuditApi.record(quotation.id, quotation.status, newStatus);
-      setQuotations(prev => prev.map(q => q.id === quotation.id ? { ...q, status: newStatus } : q));
-      toast({ title: 'Status Updated', description: `"${quotation.project_code}" → ${newStatus}` });
+      setQuotations(prev => prev.map(q => q.id === quotation.id
+        ? { ...q, status: newStatus, invoice_number: invoiceNumber, is_invoice: invoiceNumber ? true : q.is_invoice }
+        : q));
+      toast({
+        title: 'Status Updated',
+        description: `"${quotation.project_code}" → ${newStatus}${invoiceNumber ? ` · ${invoiceNumber}` : ''}`,
+      });
     } catch (err) {
       console.error('[StatusChange] Failed:', err);
-      toast({ title: 'Error', description: 'Failed to update status', variant: 'destructive' });
+      toast({
+        title: 'Error',
+        description: newStatus === 'Invoiced'
+          ? `Could not give this quotation an invoice number (${err instanceof Error ? err.message : 'unknown error'}). Its status was left unchanged.`
+          : 'Failed to update status',
+        variant: 'destructive',
+      });
     } finally {
       setChangingStatusId(null);
     }
@@ -196,23 +217,32 @@ export default function QuotationsPage() {
     setIsBulkChanging(true);
     const toChange = filteredSorted.filter(q => selectedIds.has(q.id));
     let ok = 0;
+    const withoutNumber: string[] = [];
     for (const q of toChange) {
       try {
+        // Same rule as a single change: becoming Invoiced means getting a number.
+        if (bulkTarget === 'Invoiced' && !q.invoice_number) {
+          await quotationsApi.assignInvoiceNumber(q.id);
+        }
         await quotationsApi.updateStatus(q.id, bulkTarget);
         await quotationStatusAuditApi.record(q.id, q.status, bulkTarget);
         ok++;
       } catch (err) {
         console.error('[BulkStatus] Failed for', q.id, err);
+        if (bulkTarget === 'Invoiced') withoutNumber.push(q.project_code);
       }
     }
-    setQuotations(prev => prev.map(q =>
-      selectedIds.has(q.id) ? { ...q, status: bulkTarget! } : q
-    ));
+    await loadQuotations();
     setSelectedIds(new Set());
     setIsBulkChanging(false);
     setIsBulkConfirmOpen(false);
     setBulkTarget(null);
-    toast({ title: 'Bulk Update Complete', description: `${ok} of ${toChange.length} quotations updated to "${bulkTarget}"` });
+    toast({
+      title: 'Bulk Update Complete',
+      description: `${ok} of ${toChange.length} quotations updated to "${bulkTarget}"`
+        + (withoutNumber.length > 0 ? ` — no invoice number for ${withoutNumber.join(', ')}` : ''),
+      variant: withoutNumber.length > 0 ? 'destructive' : undefined,
+    });
   };
 
   /* ── Filtering & sorting ──────────────────────────────────────────── */
@@ -223,14 +253,26 @@ export default function QuotationsPage() {
     let list = filterStatuses.length > 0
       ? quotations.filter(q => filterStatuses.includes(q.status))
       : quotations;
-    if (sortDir) {
+    if (invoiceSort) {
+      list = [...list].sort((a, b) => {
+        const an = a.invoice_number ?? '';
+        const bn = b.invoice_number ?? '';
+        if (an && bn) {
+          const cmp = an.localeCompare(bn, undefined, { numeric: true });
+          return invoiceSort === 'asc' ? cmp : -cmp;
+        }
+        if (an) return -1;
+        if (bn) return 1;
+        return (b.created_at ?? '').localeCompare(a.created_at ?? '');
+      });
+    } else if (sortDir) {
       list = [...list].sort((a, b) => {
         const cmp = a.status.localeCompare(b.status);
         return sortDir === 'asc' ? cmp : -cmp;
       });
     }
     return list;
-  }, [quotations, filterStatuses, sortDir]);
+  }, [quotations, filterStatuses, sortDir, invoiceSort]);
 
   /* ── Edit helpers ─────────────────────────────────────────────────── */
   const openEdit = (q: Quotation) => {
@@ -415,8 +457,26 @@ export default function QuotationsPage() {
             )}
             <div className="ml-auto flex items-center gap-1">
               <button
-                onClick={() => setSortDir(d => d === 'asc' ? 'desc' : d === 'desc' ? null : 'asc')}
-                className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-border bg-background hover:bg-muted"
+                onClick={() => {
+                  setSortDir(null);
+                  setInvoiceSort(d => (d === null ? 'asc' : d === 'asc' ? 'desc' : null));
+                }}
+                className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded border transition-colors ${
+                  invoiceSort ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:bg-muted'
+                }`}
+                title="Sort by invoice number"
+              >
+                {invoiceSort === 'asc' ? <SortAsc className="h-3.5 w-3.5" /> : invoiceSort === 'desc' ? <SortDesc className="h-3.5 w-3.5" /> : <SortAsc className="h-3.5 w-3.5 opacity-40" />}
+                <span>Invoice No.</span>
+              </button>
+              <button
+                onClick={() => {
+                  setInvoiceSort(null);
+                  setSortDir(d => d === 'asc' ? 'desc' : d === 'desc' ? null : 'asc');
+                }}
+                className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded border transition-colors ${
+                  sortDir ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:bg-muted'
+                }`}
                 title="Sort by status"
               >
                 {sortDir === 'asc' ? <SortAsc className="h-3.5 w-3.5" /> : sortDir === 'desc' ? <SortDesc className="h-3.5 w-3.5" /> : <SortAsc className="h-3.5 w-3.5 opacity-40" />}
