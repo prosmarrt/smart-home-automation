@@ -6,9 +6,9 @@ import { expensesApi } from '@/db/api';
 import { exportAnalyticsToExcel, exportFullFinancialReportToExcel } from '@/utils/excelExportLazy';
 import MonthlyFinancialsCard from './MonthlyFinancialsCard';
 import TechnicianLabourCard from './TechnicianLabourCard';
-import { loadLabourState } from '@/utils/technicianLabour';
+import { StatusBadge } from './StatusBadge';
+import { loadLabourStore } from '@/utils/technicianLabour';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   FileCheck2,
@@ -60,19 +60,7 @@ function deriveCost(q: Quotation): number {
 }
 
 // ── Status badge ────────────────────────────────────────────────────────────
-export function StatusBadge({ status }: { status: string }) {
-  const cfg: Record<string, { cls: string; label: string }> = {
-    'Invoiced':        { cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border-0', label: 'Invoiced' },
-    'Partially Paid':  { cls: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300 border-0',            label: 'Partially Paid' },
-    'Fully Paid':      { cls: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 border-0',        label: 'Fully Paid' },
-    'Approved':        { cls: 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-300 border-0',    label: 'Approved' },
-    'Pipeline':        { cls: 'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300 border-0',    label: 'Pipeline' },
-    'Declined':        { cls: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300 border-0',               label: 'Declined' },
-    'Draft':           { cls: 'bg-secondary text-secondary-foreground border-0',                                       label: 'Draft' },
-  };
-  const c = cfg[status] ?? { cls: 'bg-secondary text-secondary-foreground border-0', label: status };
-  return <Badge className={`${c.cls} text-[11px] whitespace-nowrap`}>{c.label}</Badge>;
-}
+export { StatusBadge } from './StatusBadge';
 
 export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }: Props) {
   const navigate = useNavigate();
@@ -227,7 +215,7 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
       </div>
 
       <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => exportAnalyticsToExcel({ quotations, totalExpenses, labour: loadLabourState() })}>
+        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => exportAnalyticsToExcel({ quotations, totalExpenses, labour: loadLabourStore() })}>
           <BarChart2 className="h-4 w-4" />
           Export Analytics
         </Button>
@@ -235,7 +223,7 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
           try {
             const expenses = await expensesApi.list();
             const freshTotalExpenses = expenses.reduce((sum, e) => sum + Number(e.amount), 0);
-            await exportFullFinancialReportToExcel({ quotations, totalExpenses: freshTotalExpenses, expenses, labour: loadLabourState() });
+            await exportFullFinancialReportToExcel({ quotations, totalExpenses: freshTotalExpenses, expenses, labour: loadLabourStore() });
           } catch (error) {
             console.error('Failed to load expenses for financial report:', error);
           }

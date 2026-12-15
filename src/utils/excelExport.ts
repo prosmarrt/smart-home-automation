@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { Device, Room, ClientInfo, DiscountType } from '@/types/types';
 import { isInstallationOnly, directInstallationPrice } from '@/utils/installationShare';
-import { summariseLabour, type LabourState } from '@/utils/technicianLabour';
+import { summariseAll, type LabourStore } from '@/utils/technicianLabour';
 import { withDeviceBrand } from '@/utils/brands';
 
 const DEFAULT_LABELS: Record<string, string> = {
@@ -437,52 +437,80 @@ function addExpensesSheet(wb: XLSX.WorkBook, expenses: any[]) {
 }
 
 /**
- * Internal technician labour block: what the crew costs versus what the
- * installation is charged out at. Never part of a client document.
+ * Internal technician labour, one row per quotation: what the crew costs on
+ * that job versus what its installation is charged out at. Never part of a
+ * client document.
  */
-function addTechnicianLabourSheet(wb: XLSX.WorkBook, quotations: any[], labour?: LabourState | null) {
-  const summary = summariseLabour(labour ?? { scope: 'all', days: '1', techs: [] }, quotations);
+function addTechnicianLabourSheet(wb: XLSX.WorkBook, quotations: any[], labour?: LabourStore | null) {
+  const totals = summariseAll(labour ?? { jobs: {} }, quotations);
 
-  const rows: { Item: string; Value: string | number; Notes: string }[] = [
-    {
-      Item: 'INTERNAL ONLY',
-      Value: '',
-      Notes: 'Technician labour is ProSmart\'s own crew cost. It is never shown on a quotation, PDF or client document.',
-    },
-    { Item: 'Job', Value: summary.scopeLabel, Notes: summary.scopeStatus ? `Status: ${summary.scopeStatus}` : '' },
-    { Item: 'Days on site', Value: summary.days, Notes: '' },
-    { Item: 'Technicians', Value: summary.technicianCount, Notes: 'Rows with a daily rate entered' },
-    { Item: 'Daily rate (all technicians)', Value: summary.dailyRate, Notes: 'EGP per day, summed' },
-    { Item: 'Technician cost', Value: summary.labourCost, Notes: 'Daily rate x days on site' },
-    {
-      Item: 'Installation revenue',
-      Value: summary.installationRevenue,
-      Notes: 'From the quotations (ICU units x 300), unchanged',
-    },
-    {
-      Item: 'Difference (installation - labour)',
-      Value: summary.difference,
-      Notes: summary.installationRevenue > 0 ? `${summary.marginPct}% of installation revenue` : '',
-    },
+  const note = "INTERNAL ONLY - technician labour is ProSmart's own crew cost. It is never shown on a "
+    + 'quotation, PDF or client document. Installation revenue is read from each quotation '
+    + '(ICU units x 300) and is unchanged.';
+
+  const header = [
+    'Project Code',
+    'Client',
+    'Status',
+    'Installation Revenue (EGP)',
+    'Days on Site',
+    'Technicians',
+    'Daily Rates (EGP)',
+    'Daily Rate Total (EGP)',
+    'Technician Cost (EGP)',
+    'Difference (EGP)',
+    'Difference %',
   ];
 
-  summary.technicians.forEach((t, i) => {
-    rows.push({
-      Item: `Technician ${i + 1}${t.name ? ` - ${t.name}` : ''} daily rate`,
-      Value: t.rate,
-      Notes: 'EGP per day',
-    });
-  });
+  const rows = totals.jobs.map(j => [
+    j.projectCode,
+    j.clientName,
+    j.status,
+    j.installationRevenue,
+    j.days,
+    j.technicianCount,
+    j.technicians
+      .filter(t => t.rate > 0)
+      .map(t => (t.name ? `${t.name} ${t.rate}` : `${t.rate}`))
+      .join('; '),
+    j.dailyRate,
+    j.labourCost,
+    j.difference,
+    j.marginPct,
+  ]);
 
-  if (summary.dailyRate === 0) {
-    rows.push({
-      Item: 'No technician rates entered',
-      Value: '',
-      Notes: 'Enter technicians, daily rates and days on site in Quotations > Analytics',
-    });
+  const totalRow = [
+    'TOTAL',
+    '',
+    '',
+    totals.totalInstallationRevenue,
+    '',
+    '',
+    '',
+    '',
+    totals.totalLabourCost,
+    totals.totalDifference,
+    totals.totalMarginPct,
+  ];
+
+  const aoa: (string | number)[][] = [[note], [], header, ...rows, totalRow];
+
+  if (totals.jobs.length === 0) {
+    aoa.push([]);
+    aoa.push(['No technician labour entered yet. Enter it per job in Quotations > Analytics.']);
+  }
+  if (totals.missingRevenueJobs.length > 0) {
+    aoa.push([]);
+    aoa.push([
+      `${totals.missingRevenueJobs.length} revenue quotation(s) have no labour entered yet `
+      + `(EGP ${totals.missingRevenueValue} of installation revenue) and are not in the TOTAL row.`,
+    ]);
   }
 
-  prepareReportSheet(wb, 'Technician Labour', rows, [34, 46, 62]);
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = [16, 24, 16, 22, 12, 12, 34, 20, 20, 18, 12].map(wch => ({ wch }));
+  ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 10 } }];
+  XLSX.utils.book_append_sheet(wb, ws, 'Technician Labour');
 }
 
 export function exportAnalyticsToExcel({
@@ -492,7 +520,7 @@ export function exportAnalyticsToExcel({
 }: {
   quotations: any[];
   totalExpenses?: number;
-  labour?: LabourState | null;
+  labour?: LabourStore | null;
 }) {
   const wb = XLSX.utils.book_new();
 
@@ -515,7 +543,7 @@ export function exportFullFinancialReportToExcel({
   quotations: any[];
   totalExpenses?: number;
   expenses?: any[];
-  labour?: LabourState | null;
+  labour?: LabourStore | null;
 }) {
   const wb = XLSX.utils.book_new();
 
