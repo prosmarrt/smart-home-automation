@@ -4,10 +4,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Separator } from '@/components/ui/separator';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { HardHat, Plus, Trash2, RotateCcw, ClipboardList } from 'lucide-react';
+import { HardHat, Plus, Trash2, RotateCcw } from 'lucide-react';
 import {
   clearJobLabour,
   emptyJob,
@@ -23,14 +24,8 @@ import {
   type LabourStore,
   type TechRow,
 } from '@/utils/technicianLabour';
+import { formatEGP } from '@/utils/money';
 import { StatusBadge } from './StatusBadge';
-
-function fmt(n: number) {
-  return new Intl.NumberFormat('en-EG', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(n);
-}
 
 /**
  * Internal technician labour cost, entered per quotation.
@@ -40,6 +35,8 @@ function fmt(n: number) {
  * client-facing document. It lives in this browser's local storage so the
  * figures survive a refresh.
  *
+ * The figures are laid out the way a quotation's own Financial Summary is:
+ * label on the left, amount on the right, and the result under a separator.
  * Installation revenue is read straight from each quotation (ICU units x 300,
  * as priced) and is not affected by anything entered here.
  */
@@ -101,11 +98,11 @@ export default function TechnicianLabourCard({ quotations }: { quotations: Quota
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
+        {/* ── Entry for the selected job ───────────────────────────────── */}
         {!selected ? (
           <p className="text-xs text-muted-foreground">No quotations yet — create one to cost its labour.</p>
         ) : (
           <>
-            {/* Job + days */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="grid gap-1.5">
                 <label className="text-xs font-medium text-muted-foreground">Job</label>
@@ -139,7 +136,6 @@ export default function TechnicianLabourCard({ quotations }: { quotations: Quota
               </div>
             </div>
 
-            {/* Technicians */}
             <div className="space-y-2">
               <div className="grid grid-cols-[1.25rem_1fr_8.5rem_2rem] items-center gap-2 text-[11px] font-medium text-muted-foreground">
                 <span className="text-right">#</span>
@@ -192,145 +188,117 @@ export default function TechnicianLabourCard({ quotations }: { quotations: Quota
                   Clear this job
                 </Button>
               </div>
-            </div>
-
-            {summary && (
-              <>
-                <p className="text-xs text-muted-foreground">
+              {summary && (
+                <p className="text-xs text-muted-foreground pt-1">
                   <strong>{summary.technicianCount}</strong> technician
                   {summary.technicianCount !== 1 ? 's' : ''} ×{' '}
-                  <strong>EGP {fmt(summary.dailyRate)}</strong> per day × <strong>{summary.days}</strong> day
+                  <strong>{formatEGP(summary.dailyRate)}</strong> per day × <strong>{summary.days}</strong> day
                   {summary.days !== 1 ? 's' : ''} on {summary.projectCode}
                   {summary.clientName ? ` (${summary.clientName})` : ''}
                 </p>
+              )}
+            </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/30 p-3 text-center">
-                    <p className="text-[10px] uppercase tracking-wide font-semibold text-emerald-700 dark:text-emerald-400 mb-1">
-                      Installation Revenue
-                    </p>
-                    <p className="text-xl font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                      EGP {fmt(summary.installationRevenue)}
-                    </p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5 truncate">
-                      {summary.projectCode} · {summary.status}
-                    </p>
-                  </div>
-                  <div className="rounded-lg bg-destructive/10 dark:bg-destructive/20 p-3 text-center">
-                    <p className="text-[10px] uppercase tracking-wide font-semibold text-destructive mb-1">
-                      Technician Cost
-                    </p>
-                    <p className="text-xl font-bold text-destructive tabular-nums">EGP {fmt(summary.labourCost)}</p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">Internal — never billed to the client</p>
-                  </div>
-                  <div
-                    className={`rounded-lg p-3 text-center ${
-                      summary.difference >= 0
-                        ? 'bg-primary/10 dark:bg-primary/20'
-                        : 'bg-destructive/10 dark:bg-destructive/20'
-                    }`}
-                  >
-                    <p
-                      className={`text-[10px] uppercase tracking-wide font-semibold mb-1 ${
-                        summary.difference >= 0 ? 'text-primary' : 'text-destructive'
-                      }`}
-                    >
-                      Difference (Installation − Labour)
-                    </p>
-                    <p
-                      className={`text-xl font-bold tabular-nums ${
-                        summary.difference >= 0 ? 'text-primary' : 'text-destructive'
-                      }`}
-                    >
-                      EGP {fmt(summary.difference)}
-                    </p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">
-                      {summary.installationRevenue > 0
-                        ? `${summary.marginPct}% of installation revenue`
-                        : 'No installation revenue on this job'}
-                    </p>
-                  </div>
-                </div>
-              </>
-            )}
+            <Separator />
           </>
         )}
 
-        {/* All jobs summary */}
-        <div className="pt-2 border-t">
-          <p className="text-xs font-semibold flex items-center gap-1.5 mb-2">
-            <ClipboardList className="h-3.5 w-3.5 text-muted-foreground" />
+        {/* ── Total across every job, in the quotation breakdown's shape ── */}
+        <div className="space-y-3">
+          <p className="text-xs font-semibold">
             All jobs with labour entered ({totals.jobs.length})
           </p>
-          {totals.jobs.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              Nothing entered yet. Pick a job above, enter its days on site and its technicians' daily rates, and it
-              will appear here with its own figures.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs whitespace-nowrap">
-                <thead>
-                  <tr className="border-b">
-                    <th className="text-left py-2 pr-3 text-muted-foreground font-medium">Job</th>
-                    <th className="text-left py-2 pr-3 text-muted-foreground font-medium">Status</th>
-                    <th className="text-right py-2 pr-3 text-muted-foreground font-medium">Installation</th>
-                    <th className="text-right py-2 pr-3 text-muted-foreground font-medium">Days</th>
-                    <th className="text-right py-2 pr-3 text-muted-foreground font-medium">Rate / day</th>
-                    <th className="text-right py-2 pr-3 text-muted-foreground font-medium">Labour</th>
-                    <th className="text-right py-2 text-muted-foreground font-medium">Difference</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {totals.jobs.map(j => (
-                    <tr
-                      key={j.quotationId}
-                      className={`hover:bg-muted/40 cursor-pointer ${j.quotationId === selected?.id ? 'bg-muted/60' : ''}`}
-                      onClick={() => selectJob(j.quotationId)}
-                    >
-                      <td className="py-2 pr-3 font-medium">
-                        {j.projectCode}
-                        {j.clientName ? <span className="text-muted-foreground font-normal"> · {j.clientName}</span> : null}
-                      </td>
-                      <td className="py-2 pr-3"><StatusBadge status={j.status} /></td>
-                      <td className="py-2 pr-3 text-right tabular-nums text-emerald-700 dark:text-emerald-400">
-                        EGP {fmt(j.installationRevenue)}
-                      </td>
-                      <td className="py-2 pr-3 text-right tabular-nums">{j.days}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums">{fmt(j.dailyRate)}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums text-destructive">EGP {fmt(j.labourCost)}</td>
-                      <td
-                        className={`py-2 text-right tabular-nums font-semibold ${
-                          j.difference >= 0 ? 'text-primary' : 'text-destructive'
-                        }`}
-                      >
-                        EGP {fmt(j.difference)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t font-semibold">
-                    <td className="py-2 pr-3" colSpan={2}>Total ({totals.jobs.length} jobs)</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">EGP {fmt(totals.totalInstallationRevenue)}</td>
-                    <td />
-                    <td />
-                    <td className="py-2 pr-3 text-right tabular-nums text-destructive">EGP {fmt(totals.totalLabourCost)}</td>
-                    <td className="py-2 text-right tabular-nums">EGP {fmt(totals.totalDifference)}</td>
-                  </tr>
-                </tfoot>
-              </table>
+          <div className="space-y-2">
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">Installation Revenue:</span>
+              <span className="font-semibold tabular-nums">{formatEGP(totals.totalInstallationRevenue)}</span>
             </div>
-          )}
-          {totals.missingRevenueJobs.length > 0 && (
-            <p className="text-[11px] text-muted-foreground mt-2">
-              {totals.missingRevenueJobs.length} revenue quotation
-              {totals.missingRevenueJobs.length !== 1 ? 's have' : ' has'} no labour entered yet
-              {totals.missingRevenueValue > 0 ? ` (EGP ${fmt(totals.missingRevenueValue)} of installation revenue)` : ''}, so
-              {totals.missingRevenueJobs.length !== 1 ? ' they are' : ' it is'} not in the totals above.
-            </p>
-          )}
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">Technician Cost:</span>
+              <span className="font-semibold tabular-nums text-destructive">{formatEGP(totals.totalLabourCost)}</span>
+            </div>
+            <Separator />
+            <div className="flex justify-between text-lg">
+              <span className="font-semibold">Difference:</span>
+              <span
+                className={`font-bold tabular-nums ${
+                  totals.totalDifference >= 0 ? 'text-primary' : 'text-destructive'
+                }`}
+              >
+                {formatEGP(totals.totalDifference)}
+              </span>
+            </div>
+            {totals.jobs.length > 0 && (
+              <p className="text-[11px] text-muted-foreground">
+                {totals.totalMarginPct}% of installation revenue · internal figure, never billed to the client
+              </p>
+            )}
+          </div>
         </div>
+
+        {/* ── Each quotation's own figures, same layout ─────────────────── */}
+        {totals.jobs.length > 0 ? (
+          <div className="space-y-2 pt-1">
+            {totals.jobs.map(j => (
+              <div
+                key={j.quotationId}
+                className={`rounded-lg border px-3 py-2.5 space-y-2 cursor-pointer transition-colors ${
+                  j.quotationId === selected?.id ? 'border-amber-300 dark:border-amber-800 bg-amber-50/40 dark:bg-amber-950/10' : 'hover:bg-muted/40'
+                }`}
+                onClick={() => selectJob(j.quotationId)}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xs font-semibold truncate">
+                      {j.projectCode}
+                      {j.clientName ? <span className="font-normal text-muted-foreground"> · {j.clientName}</span> : null}
+                    </span>
+                    <StatusBadge status={j.status} />
+                  </div>
+                  <span className="text-[11px] text-muted-foreground whitespace-nowrap">
+                    {j.days} day{j.days !== 1 ? 's' : ''} · {j.technicianCount} tech
+                    {j.technicianCount !== 1 ? 's' : ''} · {formatEGP(j.dailyRate)}/day
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-muted-foreground">Installation Revenue:</span>
+                    <span className="font-semibold tabular-nums">{formatEGP(j.installationRevenue)}</span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-muted-foreground">Technician Cost:</span>
+                    <span className="font-semibold tabular-nums text-destructive">{formatEGP(j.labourCost)}</span>
+                  </div>
+                  <Separator />
+                  <div className="flex justify-between text-sm">
+                    <span className="font-semibold">Difference:</span>
+                    <span
+                      className={`font-bold tabular-nums ${
+                        j.difference >= 0 ? 'text-primary' : 'text-destructive'
+                      }`}
+                    >
+                      {formatEGP(j.difference)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Nothing entered yet. Pick a job above, enter its days on site and its technicians' daily rates, and it
+            will appear here with its own figures.
+          </p>
+        )}
+
+        {totals.missingRevenueJobs.length > 0 && (
+          <p className="text-[11px] text-muted-foreground">
+            {totals.missingRevenueJobs.length} revenue quotation
+            {totals.missingRevenueJobs.length !== 1 ? 's have' : ' has'} no labour entered yet
+            {totals.missingRevenueValue > 0 ? ` (${formatEGP(totals.missingRevenueValue)} of installation revenue)` : ''}, so
+            {totals.missingRevenueJobs.length !== 1 ? ' they are' : ' it is'} not in the total above.
+          </p>
+        )}
       </CardContent>
     </Card>
   );
