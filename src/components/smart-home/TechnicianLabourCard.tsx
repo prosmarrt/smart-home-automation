@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Quotation } from '@/types/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import {
   hasLabour,
   loadLabourStore,
   newTechRow,
+  parseAmount,
   saveLabourStore,
   setJobLabour,
   summariseAll,
@@ -24,16 +25,40 @@ import {
   type LabourStore,
   type TechRow,
 } from '@/utils/technicianLabour';
+import { quotationLabourApi, isMissingTableError, type QuotationLabourRecord } from '@/db/quotationLabourApi';
 import { formatEGP } from '@/utils/money';
 import { StatusBadge } from './StatusBadge';
+
+function toRecord(quotationId: string, job: JobLabour): QuotationLabourRecord {
+  return {
+    quotationId,
+    days: parseAmount(job.days),
+    technicians: job.techs
+      .map(t => ({ name: t.name.trim(), rate: parseAmount(t.rate) }))
+      .filter(t => t.rate > 0),
+  };
+}
+
+function jobFromRecord(record: QuotationLabourRecord): JobLabour {
+  return {
+    days: String(record.days || 0),
+    techs: record.technicians.length > 0
+      ? record.technicians.map(t => ({ ...newTechRow(), name: t.name, rate: String(t.rate) }))
+      : [newTechRow()],
+  };
+}
 
 /**
  * Internal technician labour cost, entered per quotation.
  *
  * This is ProSmart's own cost, never the client's: nothing entered here is
  * written into a quotation, a saved device, an exported PDF or any
- * client-facing document. It lives in this browser's local storage so the
- * figures survive a refresh.
+ * client-facing document.
+ *
+ * The figures are stored per quotation in the database (table
+ * quotation_labour), so they are the same on every device and for every
+ * signed-in user. The browser keeps a copy: it feeds the Excel export and is
+ * the fallback when the shared table is not reachable.
  *
  * The figures are laid out the way a quotation's own Financial Summary is:
  * label on the left, amount on the right, and the result under a separator.
@@ -42,10 +67,84 @@ import { StatusBadge } from './StatusBadge';
  */
 export default function TechnicianLabourCard({ quotations }: { quotations: Quotation[] }) {
   const [store, setStore] = useState<LabourStore>(loadLabourStore);
+  const [sync, setSync] = useState<'loading' | 'shared' | 'device'>('loading');
+  const saveTimers = useRef<Record<string, number>>({});
+  // Jobs edited while the shared figures were still loading: their edit wins
+  // over what the database returned a moment later.
+  const editedIds = useRef<Set<string>>(new Set());
+  const storeRef = useRef(store);
+  storeRef.current = store;
 
+  // Keep the browser copy in step: the Excel export reads it, and it is the
+  // fallback when the shared table cannot be reached.
   useEffect(() => {
     saveLabourStore(store);
   }, [store]);
+
+  // Load the shared figures once. Anything that only exists in this browser
+  // (entered before the figures moved to the database) is written up as long as
+  // the database has nothing for that job.
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const local = loadLabourStore();
+      try {
+        const rows = await quotationLabourApi.listAll();
+        const merged: LabourStore = { jobs: {}, selectedId: local.selectedId };
+        for (const row of rows) {
+          merged.jobs[row.quotationId] = jobFromRecord(row);
+        }
+        const onlyHere = Object.entries(local.jobs).filter(
+          ([id, job]) => !merged.jobs[id] && hasLabour(job),
+        );
+        for (const [id, job] of onlyHere) {
+          merged.jobs[id] = job;
+          quotationLabourApi.upsert(toRecord(id, job)).catch(() => {
+            /* stays in this browser and is retried on the next load */
+          });
+        }
+        // Anything typed while this request was in flight stays as typed and is saved.
+        for (const id of editedIds.current) {
+          const job = storeRef.current.jobs[id];
+          if (job) {
+            merged.jobs[id] = job;
+            quotationLabourApi.upsert(toRecord(id, job)).catch(() => {
+              /* retried on the next change */
+            });
+          }
+        }
+        if (live) {
+          setStore(merged);
+          setSync('shared');
+        }
+      } catch (error) {
+        if (live) {
+          setStore(local);
+          setSync('device');
+          if (!isMissingTableError(error)) {
+            console.error('Technician labour: could not load the shared figures', error);
+          }
+        }
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const queueSave = (quotationId: string, job: JobLabour | null) => {
+    if (sync === 'device') return;
+    window.clearTimeout(saveTimers.current[quotationId]);
+    saveTimers.current[quotationId] = window.setTimeout(() => {
+      const request = job && hasLabour(job)
+        ? quotationLabourApi.upsert(toRecord(quotationId, job))
+        : quotationLabourApi.remove(quotationId);
+      request.catch((error) => {
+        console.error('Technician labour: could not save to the shared database', error);
+        setSync('device');
+      });
+    }, 700);
+  };
 
   const sorted = useMemo(
     () => [...quotations].sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? '')),
@@ -59,7 +158,10 @@ export default function TechnicianLabourCard({ quotations }: { quotations: Quota
 
   const updateJob = (patch: Partial<JobLabour>) => {
     if (!selected) return;
-    setStore(s => setJobLabour(s, selected.id, { ...getJobLabour(s, selected.id), ...patch }));
+    const next = { ...getJobLabour(store, selected.id), ...patch };
+    editedIds.current.add(selected.id);
+    setStore(s => setJobLabour(s, selected.id, next));
+    queueSave(selected.id, next);
   };
 
   const updateTech = (id: string, patch: Partial<TechRow>) => {
@@ -74,7 +176,9 @@ export default function TechnicianLabourCard({ quotations }: { quotations: Quota
 
   const clearJob = () => {
     if (!selected) return;
+    editedIds.current.add(selected.id);
     setStore(s => clearJobLabour(s, selected.id));
+    queueSave(selected.id, null);
   };
 
   const selectJob = (id: string) => setStore(s => ({ ...s, selectedId: id }));
@@ -96,6 +200,17 @@ export default function TechnicianLabourCard({ quotations }: { quotations: Quota
           client sees, and the installation charge itself is untouched (it stays ICU units × 300 as priced on
           each quotation).
         </p>
+        {sync === 'shared' && (
+          <p className="text-[11px] text-muted-foreground mt-1.5">
+            Saved in the database — the same figures on every device and for every signed-in user.
+          </p>
+        )}
+        {sync === 'device' && (
+          <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-1.5">
+            Saved on this device only: the shared database table is not available yet, so these figures will not
+            appear on another device.
+          </p>
+        )}
       </CardHeader>
       <CardContent className="space-y-4">
         {/* ── Entry for the selected job ───────────────────────────────── */}
