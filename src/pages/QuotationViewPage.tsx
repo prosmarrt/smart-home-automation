@@ -31,6 +31,7 @@ import { exportToPDF, exportBriefToPDF } from '@/utils/pdfExportLazy';
 import { exportQuotationToExcel, exportQuotationToCSV, exportQuotationToJSON } from '@/utils/quotationExport';
 import { comparePrices, type PriceChange } from '@/utils/priceComparison';
 import QuotationPriceUpdatePanel from '@/components/smart-home/QuotationPriceUpdatePanel';
+import QuotationLabourEditor from '@/components/smart-home/QuotationLabourEditor';
 import CostAnalysisTab from '@/components/smart-home/CostAnalysisTab';
 import { printPaymentReceipt } from '@/utils/paymentReceipt';
 import { isInstallationOnly, loadInstallWeightData, lineInstallationAmount, lineInstallationSourceText, lineInstallationProblem } from '@/utils/installationShare';
@@ -1659,6 +1660,12 @@ export default function QuotationViewPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* Technician labour: internal crew cost for this job, never on the quotation itself */}
+                <QuotationLabourEditor
+                  quotation={quotation}
+                  installationRevenue={formData.installation_price}
+                />
               </div>
             </CardContent>
           </Card>

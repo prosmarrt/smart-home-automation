@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import type { LabourRecord } from '@/utils/technicianLabour';
 
 /**
  * Technician labour cost per quotation, stored in the database so the figures
@@ -10,11 +11,7 @@ import { supabase } from './supabase';
 
 const TABLE = 'quotation_labour';
 
-export interface QuotationLabourRecord {
-  quotationId: string;
-  days: number;
-  technicians: { name: string; rate: number }[];
-}
+export type QuotationLabourRecord = LabourRecord;
 
 interface QuotationLabourRow {
   quotation_id: string;
@@ -55,6 +52,18 @@ export const quotationLabourApi = {
 
     if (error) throw error;
     return Array.isArray(data) ? data.map(toRecord) : [];
+  },
+
+  /** One job's figures, or null when nothing has been entered for it. */
+  async get(quotationId: string): Promise<QuotationLabourRecord | null> {
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select('quotation_id, days, technicians')
+      .eq('quotation_id', quotationId)
+      .maybeSingle();
+
+    if (error) throw error;
+    return data ? toRecord(data) : null;
   },
 
   async upsert(record: QuotationLabourRecord): Promise<void> {

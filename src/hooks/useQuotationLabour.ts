@@ -2,36 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   clearJobLabour,
   hasLabour,
+  jobFromLabourRecord,
   loadLabourStore,
-  newTechRow,
-  parseAmount,
   saveLabourStore,
   setJobLabour,
+  toLabourRecord,
   type JobLabour,
   type LabourStore,
 } from '@/utils/technicianLabour';
-import { quotationLabourApi, isMissingTableError, type QuotationLabourRecord } from '@/db/quotationLabourApi';
+import { quotationLabourApi, isMissingTableError } from '@/db/quotationLabourApi';
 
 export type LabourSync = 'loading' | 'shared' | 'device';
-
-function toRecord(quotationId: string, job: JobLabour): QuotationLabourRecord {
-  return {
-    quotationId,
-    days: parseAmount(job.days),
-    technicians: job.techs
-      .map(t => ({ name: t.name.trim(), rate: parseAmount(t.rate) }))
-      .filter(t => t.rate > 0),
-  };
-}
-
-function jobFromRecord(record: QuotationLabourRecord): JobLabour {
-  return {
-    days: String(record.days || 0),
-    techs: record.technicians.length > 0
-      ? record.technicians.map(t => ({ ...newTechRow(), name: t.name, rate: String(t.rate) }))
-      : [newTechRow()],
-  };
-}
 
 /**
  * Technician labour cost per quotation, shared by the Analytics panels.
@@ -65,14 +46,14 @@ export function useQuotationLabour() {
         const rows = await quotationLabourApi.listAll();
         const merged: LabourStore = { jobs: {}, selectedId: local.selectedId };
         for (const row of rows) {
-          merged.jobs[row.quotationId] = jobFromRecord(row);
+          merged.jobs[row.quotationId] = jobFromLabourRecord(row);
         }
         const onlyHere = Object.entries(local.jobs).filter(
           ([id, job]) => !merged.jobs[id] && hasLabour(job),
         );
         for (const [id, job] of onlyHere) {
           merged.jobs[id] = job;
-          quotationLabourApi.upsert(toRecord(id, job)).catch(() => {
+          quotationLabourApi.upsert(toLabourRecord(id, job)).catch(() => {
             /* stays in this browser and is retried on the next load */
           });
         }
@@ -80,7 +61,7 @@ export function useQuotationLabour() {
           const job = storeRef.current.jobs[id];
           if (job) {
             merged.jobs[id] = job;
-            quotationLabourApi.upsert(toRecord(id, job)).catch(() => {
+            quotationLabourApi.upsert(toLabourRecord(id, job)).catch(() => {
               /* retried on the next change */
             });
           }
@@ -109,7 +90,7 @@ export function useQuotationLabour() {
     window.clearTimeout(timers.current[quotationId]);
     timers.current[quotationId] = window.setTimeout(() => {
       const request = job && hasLabour(job)
-        ? quotationLabourApi.upsert(toRecord(quotationId, job))
+        ? quotationLabourApi.upsert(toLabourRecord(quotationId, job))
         : quotationLabourApi.remove(quotationId);
       request.catch((error) => {
         console.error('Technician labour: could not save to the shared database', error);

@@ -22,6 +22,34 @@ export interface JobLabour {
   techs: TechRow[];
 }
 
+/** The shape a job's labour takes in the database (table quotation_labour). */
+export interface LabourRecord {
+  quotationId: string;
+  days: number;
+  technicians: { name: string; rate: number }[];
+}
+
+/** Job form state -> database record. Rows without a rate are dropped. */
+export function toLabourRecord(quotationId: string, job: JobLabour): LabourRecord {
+  return {
+    quotationId,
+    days: parseAmount(job.days),
+    technicians: job.techs
+      .map(t => ({ name: t.name.trim(), rate: parseAmount(t.rate) }))
+      .filter(t => t.rate > 0),
+  };
+}
+
+/** Database record -> job form state. */
+export function jobFromLabourRecord(record: LabourRecord): JobLabour {
+  return {
+    days: String(record.days || 0),
+    techs: record.technicians.length > 0
+      ? record.technicians.map(t => ({ ...newTechRow(), name: t.name, rate: String(t.rate) }))
+      : [newTechRow()],
+  };
+}
+
 export interface LabourStore {
   /** Keyed by quotation id. A quotation with no entry has no labour cost. */
   jobs: Record<string, JobLabour>;
