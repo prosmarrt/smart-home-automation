@@ -28,6 +28,8 @@ import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 import { formatEGP } from '@/utils/money';
 
 const ALL_STATUSES: QuotationStatus[] = ['Draft', 'Approved', 'Pipeline', 'Declined', 'Invoiced', 'Partially Paid', 'Fully Paid'];
+/** Statuses that mean the quotation is or was invoiced, so it must carry an invoice number. */
+const INVOICE_STATUSES: QuotationStatus[] = ['Invoiced', 'Partially Paid', 'Fully Paid'];
 
 const STATUS_TRANSITIONS: Record<QuotationStatus, QuotationStatus[]> = {
   'Draft':          ['Approved'],
@@ -163,7 +165,7 @@ export default function QuotationsPage() {
       // An invoiced quotation must carry an invoice number, so becoming Invoiced
       // goes through the numbering first; a bare status write is not enough.
       let invoiceNumber = quotation.invoice_number;
-      if (newStatus === 'Invoiced' && !invoiceNumber) {
+      if (INVOICE_STATUSES.includes(newStatus) && !invoiceNumber) {
         invoiceNumber = await quotationsApi.assignInvoiceNumber(quotation.id);
       }
       await quotationsApi.updateStatus(quotation.id, newStatus);
@@ -179,7 +181,7 @@ export default function QuotationsPage() {
       console.error('[StatusChange] Failed:', err);
       toast({
         title: 'Error',
-        description: newStatus === 'Invoiced'
+        description: INVOICE_STATUSES.includes(newStatus)
           ? `Could not give this quotation an invoice number (${err instanceof Error ? err.message : 'unknown error'}). Its status was left unchanged.`
           : 'Failed to update status',
         variant: 'destructive',
@@ -221,7 +223,7 @@ export default function QuotationsPage() {
     for (const q of toChange) {
       try {
         // Same rule as a single change: becoming Invoiced means getting a number.
-        if (bulkTarget === 'Invoiced' && !q.invoice_number) {
+        if (bulkTarget && INVOICE_STATUSES.includes(bulkTarget) && !q.invoice_number) {
           await quotationsApi.assignInvoiceNumber(q.id);
         }
         await quotationsApi.updateStatus(q.id, bulkTarget);
@@ -229,7 +231,7 @@ export default function QuotationsPage() {
         ok++;
       } catch (err) {
         console.error('[BulkStatus] Failed for', q.id, err);
-        if (bulkTarget === 'Invoiced') withoutNumber.push(q.project_code);
+        if (bulkTarget && INVOICE_STATUSES.includes(bulkTarget)) withoutNumber.push(q.project_code);
       }
     }
     await loadQuotations();

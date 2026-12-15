@@ -1,9 +1,11 @@
 /*
 # Invoice numbering: unique, sequential, one way in, and backfilled
 
-Run this once in the SQL Editor of the project the app uses
-(fnwmoexeuhghbjedboyz). It is safe to run more than once and contains no DROP
-statements.
+Run once in the SQL Editor of the project the app uses (fnwmoexeuhghbjedboyz).
+Safe to run more than once. No DROP statements.
+
+Covers every quotation that is or was invoiced: status Invoiced, Partially Paid
+or Fully Paid.
 
 What it does, in order:
  1. Copies the current invoice values of every quotation into a backup table.
@@ -14,11 +16,12 @@ What it does, in order:
     and it refuses to run for anyone but the quotation's owner or an admin.
  5. Rewrites convert_to_invoice(uuid) to use it, with the same owner/admin
     check (it previously had none, and was callable with the public key).
- 6. Shows the backfill plan: every quotation sitting in Invoiced with no
-    number, the date it was invoiced, and the number it will get.
+ 6. Shows the backfill plan: every invoiced / part-paid / fully paid quotation
+    with no number, the date it reached that status, and the number it gets.
  7. Applies the backfill.
  8. Shows the invoiced sequence afterwards.
- 9. Adds a guard so a quotation cannot be saved as Invoiced without a number.
+ 9. Adds a guard so a quotation cannot be saved as Invoiced, Partially Paid or
+    Fully Paid without a number.
 */
 
 -- ── 1. Copy of the current values ───────────────────────────────────────────
@@ -34,8 +37,8 @@ SELECT id,
 FROM public.quotations;
 
 -- ── 2. Duplicate check ──────────────────────────────────────────────────────
--- Must return no rows. If it does return rows, tell Instinct before continuing:
--- the unique index below will not be created until they are resolved.
+-- Must return no rows. If it does return rows, stop and tell Instinct: the
+-- unique index below will not be created until they are resolved.
 SELECT invoice_number, COUNT(*) AS copies, STRING_AGG(project_code, ', ') AS projects
 FROM public.quotations
 WHERE invoice_number IS NOT NULL
@@ -77,7 +80,7 @@ BEGIN
   FROM public.quotations
   WHERE id = p_quotation_id;
 
-  IF v_owner IS NULL AND NOT EXISTS (SELECT 1 FROM public.quotations WHERE id = p_quotation_id) THEN
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'Quotation not found';
   END IF;
 
@@ -104,10 +107,12 @@ BEGIN
 
   v_number := 'INV-' || v_year || '-' || LPAD(v_sequence::TEXT, 4, '0');
 
+  -- Numbering marks the quotation as invoiced; it never moves a part-paid or
+  -- fully paid quotation back to Invoiced.
   UPDATE public.quotations
   SET invoice_number = v_number,
       is_invoice = TRUE,
-      status = 'Invoiced',
+      status = CASE WHEN status IN ('Partially Paid', 'Fully Paid') THEN status ELSE 'Invoiced' END,
       updated_at = NOW()
   WHERE id = p_quotation_id;
 
@@ -152,10 +157,10 @@ REVOKE ALL ON FUNCTION public.convert_to_invoice(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.convert_to_invoice(UUID) TO authenticated;
 
 -- ── 6. Backfill plan ────────────────────────────────────────────────────────
--- Every quotation sitting in Invoiced with no number, the date it was invoiced
--- (first move to Invoiced in the status audit, else the approval date, else the
--- created date), and the number it will get. Numbers continue after the highest
--- number already used in that year.
+-- Every invoiced, part-paid or fully paid quotation with no number, the date it
+-- reached one of those statuses (first such move in the status audit, else the
+-- approval date, else the created date), and the number it will get. Numbers
+-- continue after the highest number already used in that year.
 WITH candidates AS (
   SELECT q.id,
          q.project_code,
@@ -163,12 +168,13 @@ WITH candidates AS (
          COALESCE(
            (SELECT MIN(a.created_at)
               FROM public.quotation_status_audit a
-             WHERE a.quotation_id = q.id AND a.to_status = 'Invoiced'),
+             WHERE a.quotation_id = q.id
+               AND a.to_status IN ('Invoiced', 'Partially Paid', 'Fully Paid')),
            q.approval_date,
            q.created_at
          ) AS invoiced_at
   FROM public.quotations q
-  WHERE q.status = 'Invoiced'
+  WHERE q.status IN ('Invoiced', 'Partially Paid', 'Fully Paid')
     AND (q.invoice_number IS NULL OR q.is_invoice = FALSE)
 ),
 numbered AS (
@@ -202,12 +208,13 @@ WITH candidates AS (
          COALESCE(
            (SELECT MIN(a.created_at)
               FROM public.quotation_status_audit a
-             WHERE a.quotation_id = q.id AND a.to_status = 'Invoiced'),
+             WHERE a.quotation_id = q.id
+               AND a.to_status IN ('Invoiced', 'Partially Paid', 'Fully Paid')),
            q.approval_date,
            q.created_at
          ) AS invoiced_at
   FROM public.quotations q
-  WHERE q.status = 'Invoiced'
+  WHERE q.status IN ('Invoiced', 'Partially Paid', 'Fully Paid')
     AND (q.invoice_number IS NULL OR q.is_invoice = FALSE)
 ),
 numbered AS (
@@ -246,13 +253,15 @@ FROM public.quotations
 WHERE invoice_number IS NOT NULL
 ORDER BY invoice_number;
 
--- ── 9. A quotation cannot be saved as Invoiced without a number ────────────
+-- ── 9. No invoiced quotation can be saved without a number ──────────────────
 CREATE OR REPLACE FUNCTION public.quotation_requires_invoice_number()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  IF NEW.status = 'Invoiced' AND (NEW.invoice_number IS NULL OR NEW.invoice_number = '') THEN
+  IF NEW.status IN ('Invoiced', 'Partially Paid', 'Fully Paid')
+     AND (NEW.invoice_number IS NULL OR NEW.invoice_number = '')
+  THEN
     RAISE EXCEPTION 'An invoiced quotation needs an invoice number (call assign_invoice_number first)';
   END IF;
   RETURN NEW;
