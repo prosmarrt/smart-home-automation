@@ -205,6 +205,7 @@ ORDER BY yr, rn;
 -- ── 7. Apply the backfill ───────────────────────────────────────────────────
 WITH candidates AS (
   SELECT q.id,
+         q.project_code,
          COALESCE(
            (SELECT MIN(a.created_at)
               FROM public.quotation_status_audit a
