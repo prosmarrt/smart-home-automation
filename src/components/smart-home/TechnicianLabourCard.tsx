@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { Quotation } from '@/types/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,7 @@ import { Separator } from '@/components/ui/separator';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { HardHat, Plus, Trash2, RotateCcw } from 'lucide-react';
+import { HardHat, Plus, Trash2, RotateCcw, Search, Filter } from 'lucide-react';
 import {
   emptyJob,
   getJobLabour,
@@ -51,7 +51,26 @@ export default function TechnicianLabourCard({
     [quotations],
   );
 
+  const [jobQuery, setJobQuery] = useState('');
+  const [onlyWithoutLabour, setOnlyWithoutLabour] = useState(false);
+
   const selected = sorted.find(q => q.id === store.selectedId) ?? sorted[0] ?? null;
+
+  // Every quotation in the app is listed, any status and any age, newest first.
+  // The search and the filter only narrow what is shown; the selected job stays
+  // in the list so it is never lost while typing.
+  const jobOptions = useMemo(() => {
+    const needle = jobQuery.trim().toLowerCase();
+    const matches = sorted.filter(q => {
+      const job = store.jobs[q.id];
+      if (onlyWithoutLabour && job && hasLabour(job)) return false;
+      if (!needle) return true;
+      return `${q.project_code ?? ''} ${q.client_name ?? ''}`.toLowerCase().includes(needle);
+    });
+    const sel = selected ? sorted.find(q => q.id === selected.id) : null;
+    if (sel && !matches.some(q => q.id === sel.id)) return [sel, ...matches];
+    return matches;
+  }, [sorted, store.jobs, jobQuery, onlyWithoutLabour, selected]);
   const job: JobLabour = selected ? getJobLabour(store, selected.id) : emptyJob();
   const summary = selected ? summariseJob(job, selected) : null;
   const totals = useMemo(() => summariseAll(store, quotations), [store, quotations]);
@@ -111,22 +130,53 @@ export default function TechnicianLabourCard({
           <p className="text-xs text-muted-foreground">No quotations yet — create one to cost its labour.</p>
         ) : (
           <>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[15rem]">
+                <Search className="h-3.5 w-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  className="h-8 pl-7 text-sm"
+                  placeholder={`Search all ${sorted.length} quotations by code or client`}
+                  value={jobQuery}
+                  onChange={e => setJobQuery(e.target.value)}
+                />
+              </div>
+              <Button
+                variant={onlyWithoutLabour ? 'secondary' : 'outline'}
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                onClick={() => setOnlyWithoutLabour(v => !v)}
+              >
+                <Filter className="h-3.5 w-3.5" />
+                {onlyWithoutLabour ? 'Only jobs without labour' : 'Filter: jobs without labour'}
+              </Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Every quotation is listed here, whatever its status or age, newest first — {jobOptions.length} shown
+              {jobQuery.trim() || onlyWithoutLabour ? ` of ${sorted.length}` : ''}.
+            </p>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="grid gap-1.5">
                 <label className="text-xs font-medium text-muted-foreground">Job</label>
-                <Select value={selected.id} onValueChange={selectJob}>
-                  <SelectTrigger className="h-8 text-sm">
-                    <SelectValue placeholder="Pick a quotation" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {sorted.map(q => (
-                      <SelectItem key={q.id} value={q.id}>
-                        {q.project_code}
-                        {q.client_name ? ` — ${q.client_name}` : ''} · {q.status}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                {jobOptions.length === 0 ? (
+                  <p className="text-xs text-muted-foreground h-8 flex items-center">
+                    No quotation matches that search.
+                  </p>
+                ) : (
+                  <Select value={selected.id} onValueChange={selectJob}>
+                    <SelectTrigger className="h-8 text-sm">
+                      <SelectValue placeholder="Pick a quotation" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {jobOptions.map(q => (
+                        <SelectItem key={q.id} value={q.id}>
+                          {q.project_code}
+                          {q.client_name ? ` — ${q.client_name}` : ''} · {q.status}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
               <div className="grid gap-1.5">
                 <label htmlFor="labour-days" className="text-xs font-medium text-muted-foreground">
