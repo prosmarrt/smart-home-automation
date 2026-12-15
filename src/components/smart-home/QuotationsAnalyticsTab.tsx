@@ -5,6 +5,7 @@ import { REVENUE_STATUSES } from '@/types/types';
 import { expensesApi } from '@/db/api';
 import { exportAnalyticsToExcel, exportFullFinancialReportToExcel } from '@/utils/excelExportLazy';
 import MonthlyFinancialsCard from './MonthlyFinancialsCard';
+import TechnicianLabourCard from './TechnicianLabourCard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -263,6 +264,9 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
           </Card>
         ))}
       </div>
+
+      {/* ── Technician labour cost (internal only, never on client documents) ── */}
+      <TechnicianLabourCard quotations={quotations} />
 
       {/* ── Profit Bridge: Gross → Expenses → Net ─────────────────────────── */}
       <Card>
