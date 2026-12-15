@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Quotation } from '@/types/types';
-import { REVENUE_STATUSES } from '@/types/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,68 +8,23 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { HardHat, Plus, Trash2, RotateCcw } from 'lucide-react';
-
-const STORAGE_KEY = 'quotation_labour_cost_v1';
-const ALL_SCOPE = 'all';
-
-interface TechRow {
-  id: string;
-  name: string;
-  rate: string;
-}
-
-interface LabourState {
-  scope: string;
-  days: string;
-  techs: TechRow[];
-}
-
-function newId() {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function emptyRow(): TechRow {
-  return { id: newId(), name: '', rate: '' };
-}
-
-function defaultState(): LabourState {
-  return { scope: ALL_SCOPE, days: '1', techs: [emptyRow()] };
-}
-
-function loadState(): LabourState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<LabourState>;
-      const techs = Array.isArray(parsed.techs) && parsed.techs.length > 0
-        ? parsed.techs.map(t => ({
-            id: typeof t?.id === 'string' ? t.id : newId(),
-            name: typeof t?.name === 'string' ? t.name : '',
-            rate: typeof t?.rate === 'string' ? t.rate : '',
-          }))
-        : [emptyRow()];
-      return {
-        scope: typeof parsed.scope === 'string' ? parsed.scope : ALL_SCOPE,
-        days: typeof parsed.days === 'string' ? parsed.days : '1',
-        techs,
-      };
-    }
-  } catch {
-    /* storage unavailable or unreadable - fall back to defaults */
-  }
-  return defaultState();
-}
+import {
+  ALL_SCOPE,
+  defaultLabourState,
+  loadLabourState,
+  newTechRow,
+  parseAmount,
+  saveLabourState,
+  summariseLabour,
+  type LabourState,
+  type TechRow,
+} from '@/utils/technicianLabour';
 
 function fmt(n: number) {
   return new Intl.NumberFormat('en-EG', {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(n);
-}
-
-function num(v: string) {
-  const n = Number.parseFloat(v);
-  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 /**
@@ -85,20 +39,11 @@ function num(v: string) {
  * as priced) and is not affected by anything entered here.
  */
 export default function TechnicianLabourCard({ quotations }: { quotations: Quotation[] }) {
-  const [state, setState] = useState<LabourState>(loadState);
+  const [state, setState] = useState<LabourState>(loadLabourState);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      /* storage unavailable - the panel still works for this session */
-    }
+    saveLabourState(state);
   }, [state]);
-
-  const revenueQuotations = useMemo(
-    () => quotations.filter(q => REVENUE_STATUSES.includes(q.status)),
-    [quotations],
-  );
 
   const scopeQuotations = useMemo(
     () => [...quotations].sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? '')),
@@ -116,33 +61,24 @@ export default function TechnicianLabourCard({ quotations }: { quotations: Quota
     }
   }, [state.scope, selectedQuotation]);
 
-  const installationRevenue = selectedQuotation
-    ? selectedQuotation.installation_price ?? 0
-    : revenueQuotations.reduce((s, q) => s + (q.installation_price ?? 0), 0);
-
-  const days = num(state.days);
-  const dailyRate = state.techs.reduce((s, t) => s + num(t.rate), 0);
-  const technicianCount = state.techs.filter(t => num(t.rate) > 0).length;
-  const labourCost = dailyRate * days;
-  const difference = installationRevenue - labourCost;
-  const marginPct = installationRevenue > 0 ? Math.round((difference / installationRevenue) * 100) : 0;
+  const summary = summariseLabour(state, quotations);
 
   const updateTech = (id: string, patch: Partial<TechRow>) => {
     setState(p => ({ ...p, techs: p.techs.map(t => (t.id === id ? { ...t, ...patch } : t)) }));
   };
 
   const addTech = () => {
-    setState(p => ({ ...p, techs: [...p.techs, emptyRow()] }));
+    setState(p => ({ ...p, techs: [...p.techs, newTechRow()] }));
   };
 
   const removeTech = (id: string) => {
     setState(p => ({
       ...p,
-      techs: p.techs.length > 1 ? p.techs.filter(t => t.id !== id) : [emptyRow()],
+      techs: p.techs.length > 1 ? p.techs.filter(t => t.id !== id) : [newTechRow()],
     }));
   };
 
-  const reset = () => setState(p => ({ ...defaultState(), scope: p.scope }));
+  const reset = () => setState(p => ({ ...defaultLabourState(), scope: p.scope }));
 
   return (
     <Card className="border-amber-200 dark:border-amber-900">
@@ -246,8 +182,9 @@ export default function TechnicianLabourCard({ quotations }: { quotations: Quota
         </div>
 
         <p className="text-xs text-muted-foreground">
-          <strong>{technicianCount}</strong> technician{technicianCount !== 1 ? 's' : ''} ×{' '}
-          <strong>EGP {fmt(dailyRate)}</strong> per day × <strong>{days}</strong> day{days !== 1 ? 's' : ''}
+          <strong>{summary.technicianCount}</strong> technician{summary.technicianCount !== 1 ? 's' : ''} ×{' '}
+          <strong>EGP {fmt(summary.dailyRate)}</strong> per day × <strong>{summary.days}</strong> day
+          {summary.days !== 1 ? 's' : ''}
         </p>
 
         {/* Installation revenue vs labour cost */}
@@ -257,42 +194,46 @@ export default function TechnicianLabourCard({ quotations }: { quotations: Quota
               Installation Revenue
             </p>
             <p className="text-xl font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-              EGP {fmt(installationRevenue)}
+              EGP {fmt(summary.installationRevenue)}
             </p>
             <p className="text-[10px] text-muted-foreground mt-0.5 truncate">
               {selectedQuotation
                 ? `${selectedQuotation.project_code} · ${selectedQuotation.status}`
-                : `${revenueQuotations.length} revenue quotation${revenueQuotations.length !== 1 ? 's' : ''}`}
+                : `${quotations.filter(q => q.status === 'Invoiced' || q.status === 'Partially Paid').length} revenue quotation${
+                    quotations.filter(q => q.status === 'Invoiced' || q.status === 'Partially Paid').length !== 1 ? 's' : ''
+                  }`}
             </p>
           </div>
           <div className="rounded-lg bg-destructive/10 dark:bg-destructive/20 p-3 text-center">
             <p className="text-[10px] uppercase tracking-wide font-semibold text-destructive mb-1">
               Technician Cost
             </p>
-            <p className="text-xl font-bold text-destructive tabular-nums">EGP {fmt(labourCost)}</p>
+            <p className="text-xl font-bold text-destructive tabular-nums">EGP {fmt(summary.labourCost)}</p>
             <p className="text-[10px] text-muted-foreground mt-0.5">Internal — never billed to the client</p>
           </div>
           <div
             className={`rounded-lg p-3 text-center ${
-              difference >= 0 ? 'bg-primary/10 dark:bg-primary/20' : 'bg-destructive/10 dark:bg-destructive/20'
+              summary.difference >= 0 ? 'bg-primary/10 dark:bg-primary/20' : 'bg-destructive/10 dark:bg-destructive/20'
             }`}
           >
             <p
               className={`text-[10px] uppercase tracking-wide font-semibold mb-1 ${
-                difference >= 0 ? 'text-primary' : 'text-destructive'
+                summary.difference >= 0 ? 'text-primary' : 'text-destructive'
               }`}
             >
               Difference (Installation − Labour)
             </p>
             <p
               className={`text-xl font-bold tabular-nums ${
-                difference >= 0 ? 'text-primary' : 'text-destructive'
+                summary.difference >= 0 ? 'text-primary' : 'text-destructive'
               }`}
             >
-              EGP {fmt(difference)}
+              EGP {fmt(summary.difference)}
             </p>
             <p className="text-[10px] text-muted-foreground mt-0.5">
-              {installationRevenue > 0 ? `${marginPct}% of installation revenue` : 'No installation revenue in scope'}
+              {summary.installationRevenue > 0
+                ? `${summary.marginPct}% of installation revenue`
+                : 'No installation revenue in scope'}
             </p>
           </div>
         </div>

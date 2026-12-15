@@ -6,6 +6,7 @@ import { expensesApi } from '@/db/api';
 import { exportAnalyticsToExcel, exportFullFinancialReportToExcel } from '@/utils/excelExportLazy';
 import MonthlyFinancialsCard from './MonthlyFinancialsCard';
 import TechnicianLabourCard from './TechnicianLabourCard';
+import { loadLabourState } from '@/utils/technicianLabour';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -226,7 +227,7 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
       </div>
 
       <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => exportAnalyticsToExcel({ quotations, totalExpenses })}>
+        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => exportAnalyticsToExcel({ quotations, totalExpenses, labour: loadLabourState() })}>
           <BarChart2 className="h-4 w-4" />
           Export Analytics
         </Button>
@@ -234,7 +235,7 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
           try {
             const expenses = await expensesApi.list();
             const freshTotalExpenses = expenses.reduce((sum, e) => sum + Number(e.amount), 0);
-            await exportFullFinancialReportToExcel({ quotations, totalExpenses: freshTotalExpenses, expenses });
+            await exportFullFinancialReportToExcel({ quotations, totalExpenses: freshTotalExpenses, expenses, labour: loadLabourState() });
           } catch (error) {
             console.error('Failed to load expenses for financial report:', error);
           }

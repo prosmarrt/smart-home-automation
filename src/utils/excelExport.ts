@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { Device, Room, ClientInfo, DiscountType } from '@/types/types';
 import { isInstallationOnly, directInstallationPrice } from '@/utils/installationShare';
+import { summariseLabour, type LabourState } from '@/utils/technicianLabour';
 import { withDeviceBrand } from '@/utils/brands';
 
 const DEFAULT_LABELS: Record<string, string> = {
@@ -435,12 +436,63 @@ function addExpensesSheet(wb: XLSX.WorkBook, expenses: any[]) {
   );
 }
 
+/**
+ * Internal technician labour block: what the crew costs versus what the
+ * installation is charged out at. Never part of a client document.
+ */
+function addTechnicianLabourSheet(wb: XLSX.WorkBook, quotations: any[], labour?: LabourState | null) {
+  const summary = summariseLabour(labour ?? { scope: 'all', days: '1', techs: [] }, quotations);
+
+  const rows: { Item: string; Value: string | number; Notes: string }[] = [
+    {
+      Item: 'INTERNAL ONLY',
+      Value: '',
+      Notes: 'Technician labour is ProSmart\'s own crew cost. It is never shown on a quotation, PDF or client document.',
+    },
+    { Item: 'Job', Value: summary.scopeLabel, Notes: summary.scopeStatus ? `Status: ${summary.scopeStatus}` : '' },
+    { Item: 'Days on site', Value: summary.days, Notes: '' },
+    { Item: 'Technicians', Value: summary.technicianCount, Notes: 'Rows with a daily rate entered' },
+    { Item: 'Daily rate (all technicians)', Value: summary.dailyRate, Notes: 'EGP per day, summed' },
+    { Item: 'Technician cost', Value: summary.labourCost, Notes: 'Daily rate x days on site' },
+    {
+      Item: 'Installation revenue',
+      Value: summary.installationRevenue,
+      Notes: 'From the quotations (ICU units x 300), unchanged',
+    },
+    {
+      Item: 'Difference (installation - labour)',
+      Value: summary.difference,
+      Notes: summary.installationRevenue > 0 ? `${summary.marginPct}% of installation revenue` : '',
+    },
+  ];
+
+  summary.technicians.forEach((t, i) => {
+    rows.push({
+      Item: `Technician ${i + 1}${t.name ? ` - ${t.name}` : ''} daily rate`,
+      Value: t.rate,
+      Notes: 'EGP per day',
+    });
+  });
+
+  if (summary.dailyRate === 0) {
+    rows.push({
+      Item: 'No technician rates entered',
+      Value: '',
+      Notes: 'Enter technicians, daily rates and days on site in Quotations > Analytics',
+    });
+  }
+
+  prepareReportSheet(wb, 'Technician Labour', rows, [34, 46, 62]);
+}
+
 export function exportAnalyticsToExcel({
   quotations,
   totalExpenses = 0,
+  labour = null,
 }: {
   quotations: any[];
   totalExpenses?: number;
+  labour?: LabourState | null;
 }) {
   const wb = XLSX.utils.book_new();
 
@@ -448,6 +500,7 @@ export function exportAnalyticsToExcel({
   addRevenueStatusSheet(wb, quotations);
   addQuotationsSheet(wb, quotations);
   addFeeBreakdownSheet(wb, quotations);
+  addTechnicianLabourSheet(wb, quotations, labour);
 
   const timestamp = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, 'Smart_Home_Analytics_' + timestamp + '.xlsx');
@@ -457,10 +510,12 @@ export function exportFullFinancialReportToExcel({
   quotations,
   totalExpenses = 0,
   expenses = [],
+  labour = null,
 }: {
   quotations: any[];
   totalExpenses?: number;
   expenses?: any[];
+  labour?: LabourState | null;
 }) {
   const wb = XLSX.utils.book_new();
 
@@ -469,6 +524,7 @@ export function exportFullFinancialReportToExcel({
   addQuotationsSheet(wb, quotations);
   addExpensesSheet(wb, expenses);
   addFeeBreakdownSheet(wb, quotations);
+  addTechnicianLabourSheet(wb, quotations, labour);
 
   const timestamp = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, 'Smart_Home_Full_Financial_Report_' + timestamp + '.xlsx');
