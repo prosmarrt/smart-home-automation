@@ -3,6 +3,7 @@ import type { Device, Room, ClientInfo, DiscountType } from '@/types/types';
 import { isInstallationOnly, directInstallationPrice } from '@/utils/installationShare';
 import { summariseAll, type LabourStore } from '@/utils/technicianLabour';
 import { withDeviceBrand } from '@/utils/brands';
+import { groupDevicesByRoom } from '@/utils/roomGroups';
 
 const DEFAULT_LABELS: Record<string, string> = {
   mini_switch: 'Mini Light Switch',
@@ -164,14 +165,14 @@ export function exportDevicesToExcel({
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Device Inventory');
 
-  if (includeRoomDetails && rooms.length > 0) {
-    const roomData = rooms.map(room => {
-      const roomDevices = devices.filter(d => d.room_id === room.id);
+  if (includeRoomDetails && devices.length > 0) {
+    const roomData = groupDevicesByRoom(devices, rooms).map(group => {
+      const roomDevices = group.devices;
       const totalDevices = roomDevices.reduce((sum, d) => sum + d.quantity, 0);
       const totalValue = roomDevices.reduce((sum, d) => sum + (d.quantity * d.unit_price), 0);
 
       return {
-        'Room Name': room.name,
+        'Room Name': group.name,
         'Total Devices': totalDevices,
         'Total Value (EGP)': totalValue.toFixed(2)
       };

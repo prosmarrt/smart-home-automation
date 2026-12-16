@@ -2,6 +2,7 @@ import { typeSuffix } from '@/utils/deviceTypeText';
 import type * as XLSX from 'xlsx-js-style';
 import type { Quotation, Device, Room, Payment } from '@/types/types';
 import { isInstallationOnly, INSTALLATION_ONLY_TEXT, directInstallationPrice } from '@/utils/installationShare';
+import { groupDevicesByRoom } from '@/utils/roomGroups';
 
 const DEFAULT_LABELS: Record<string, string> = {
   mini_switch: 'Mini Light Switch',
@@ -270,14 +271,14 @@ export async function exportQuotationToExcel(quotation: Quotation, payments: Pay
   XLSXLib.utils.book_append_sheet(wb, wsDevices, 'Devices');
 
   // Sheet 3: Rooms Summary
-  if (rooms.length > 0) {
-    const roomsData = rooms.map(room => {
-      const roomDevices = devices.filter(d => d.room_id === room.id);
+  if (rooms.length > 0 || devices.length > 0) {
+    const roomsData = groupDevicesByRoom(devices, rooms).map(group => {
+      const roomDevices = group.devices;
       const totalDevices = roomDevices.reduce((sum, d) => sum + (d.quantity || 0), 0);
       const totalValue = roomDevices.reduce((sum, d) => sum + ((d.unit_price || 0) * (d.quantity || 1)), 0);
 
       return {
-        'Room Name': room.name,
+        'Room Name': group.name,
         'Total Devices': totalDevices,
         'Total Value (EGP)': totalValue.toFixed(2),
       };
@@ -288,8 +289,8 @@ export async function exportQuotationToExcel(quotation: Quotation, payments: Pay
     
     // Apply styling to Rooms sheet
     applyHeaderStyle(wsRooms, ['A1', 'B1', 'C1']);
-    if (rooms.length > 0) {
-      applyDataStyle(wsRooms, `A2:C${rooms.length + 1}`);
+    if (roomsData.length > 0) {
+      applyDataStyle(wsRooms, `A2:C${roomsData.length + 1}`);
     }
     
     XLSXLib.utils.book_append_sheet(wb, wsRooms, 'Rooms');

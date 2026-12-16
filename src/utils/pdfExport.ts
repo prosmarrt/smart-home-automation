@@ -82,6 +82,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { loadInstallWeightData, makeWeightOf, isInstallationOnly, installationOnlyLabel, lineInstallationAmount, lineInstallationSourceText, lineInstallationProblem } from '@/utils/installationShare';
 import { drawQuotationNote, drawArabicLine, QUOTATION_NOTE_EN_VALIDITY, QUOTATION_NOTE_AR_VALIDITY } from '@/utils/quotationNote';
+import { groupDevicesByRoom } from '@/utils/roomGroups';
 import type { Device, Room, ClientInfo, DiscountType, Payment } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
 import smartSystemsLogoImage from '/smart-systems-logo-transparent.png';
@@ -583,12 +584,13 @@ export async function exportToPDF({
 
   const tableData: any[] = [];
 
-  rooms.forEach(room => {
-    const roomDevices = devices.filter(d => d.room_id === room.id);
-    if (roomDevices.length === 0) return;
+  // Every device lands in exactly one block: the rooms in order, then anything with no room (or a room
+  // that no longer exists) in a final block, so this table always adds up to the quotation's own totals.
+  groupDevicesByRoom(devices, rooms).forEach(group => {
+    const roomDevices = group.devices;
 
     tableData.push([
-      { content: room.name.toUpperCase(), colSpan: 7, styles: { fillColor: [66, 139, 202], textColor: [255, 255, 255], fontStyle: 'bold' } }
+      { content: group.name.toUpperCase(), colSpan: 7, styles: { fillColor: [66, 139, 202], textColor: [255, 255, 255], fontStyle: 'bold' } }
     ]);
 
     let roomDevicesSubtotal = 0;
@@ -686,7 +688,7 @@ export async function exportToPDF({
 
     const roomGrandTotal = roomDevicesTotal + roomServiceFee;
     tableData.push([
-      { content: `${room.name.toUpperCase()} Total`, colSpan: 6, styles: { fontStyle: 'bold', halign: 'right', fillColor: [230, 230, 230] } },
+      { content: `${group.name.toUpperCase()} Total`, colSpan: 6, styles: { fontStyle: 'bold', halign: 'right', fillColor: [230, 230, 230] } },
       { content: `EGP ${formatCurrency(roomGrandTotal)}`, styles: { fontStyle: 'bold', fillColor: [230, 230, 230] } }
     ]);
   });

@@ -17,6 +17,7 @@ import { typeLabel } from '@/hooks/useDeviceTypes';
 import ICUCalculatorPanel from '@/components/smart-home/ICUCalculatorPanel';
 import { loadInstallWeightData, makeWeightOf, isInstallationOnly, installationOnlyLabel, lineInstallationAmount, lineInstallationSourceText, lineInstallationProblem } from '@/utils/installationShare';
 import type { InstallWeightData } from '@/utils/installationShare';
+import { groupDevicesByRoom } from '@/utils/roomGroups';
 
 
 interface QuotationSummaryProps {
@@ -205,9 +206,8 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
   // prices at EGP 0. Each one is listed with what to change in the ICU table.
   const noInstallDevices = weightLoaded ? devices.filter((d) => lineInstallationProblem(d, weightData) !== null) : [];
 
-  const getRoomServiceFee = (roomId: string) => {
+  const getRoomServiceFee = (roomDevices: Device[]) => {
     if (!weightLoaded || installUnitsTotal <= 0) return 0;
-    const roomDevices = devices.filter(d => d.room_id === roomId);
     const ratio = installUnitsOf(roomDevices) / installUnitsTotal;
     return totalServiceFee * ratio;
   };
@@ -553,9 +553,8 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rooms.map(room => {
-                const roomDevices = devices.filter(d => d.room_id === room.id);
-                if (roomDevices.length === 0) return null;
+              {groupDevicesByRoom(devices, rooms).map(group => {
+                const roomDevices = group.devices;
 
                 const roomDevicesSubtotal = roomDevices.reduce((sum, d) => {
                   return sum + getDeviceTotal(d);
@@ -567,14 +566,14 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
                 }, 0);
 
                 const roomDevicesTotal = roomDevicesSubtotal + roomDevicesVAT;
-                const roomServiceFee = getRoomServiceFee(room.id);
+                const roomServiceFee = getRoomServiceFee(roomDevices);
                 const roomGrandTotal = roomDevicesTotal + roomServiceFee;
 
                 return (
                   <>
-                    <TableRow key={`${room.id}-header`} className="bg-muted/50">
+                    <TableRow key={`${group.id ?? 'unassigned'}-header`} className="bg-muted/50">
                       <TableCell colSpan={6} className="font-semibold text-primary">
-                        {room.name.toUpperCase()}
+                        {group.name.toUpperCase()}
                       </TableCell>
                     </TableRow>
                     {roomDevices.map(device => {
@@ -649,7 +648,7 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
                     )}
                     <TableRow className="bg-muted/50 font-semibold">
                       <TableCell colSpan={5} className="text-right">
-                        {room.name.toUpperCase()} Total
+                        {group.name.toUpperCase()} Total
                       </TableCell>
                       <TableCell className="text-right font-bold">
                         EGP {roomGrandTotal.toFixed(2)}
