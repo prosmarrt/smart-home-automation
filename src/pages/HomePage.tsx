@@ -78,9 +78,18 @@ export default function HomePage() {
   });
   const [showBulkRoomDialog, setShowBulkRoomDialog] = useState(false);
   const clientInfoRef = useRef<ClientInfoSectionRef>(null);
+  useEffect(() => {
+    setDiscountType((editingQuotation?.discount_type as 'percentage' | 'fixed' | null | undefined) ?? null);
+    setDiscountValue(editingQuotation?.discount_value ?? 0);
+  }, [editingQuotation?.id]);
+
   // Remembers which (user, quotation) is already loaded, so a background session refresh does not reload everything
   const loadedKeyRef = useRef<string | null>(null);
   const hasLoadedOnce = useRef(false);
+  // The discount belongs to the quotation being written, not to the user's settings: a new
+  // quotation starts with none, and opening an old one brings back the discount saved on it.
+  const [discountType, setDiscountType] = useState<'percentage' | 'fixed' | null>(null);
+  const [discountValue, setDiscountValue] = useState(0);
   const DRAFT_KEY = 'quotation_draft_v2';
   // Set once a quotation has been saved: the working set is being cleared, so the draft
   // effect must not write the old client's rooms and devices back into storage.
@@ -519,8 +528,6 @@ export default function HomePage() {
       const commissioningFee = commissioning?.commissioning_fee || 0;
       const visitFee = commissioning?.visit_fee || 0;
       const installationFee = devices.length > 0 ? icuCalc.finalTotal : (commissioning?.installation_fee || 0);
-      const discountType = commissioning?.discount_type || null;
-      const discountValue = commissioning?.discount_value || 0;
 
       const { totalAmount } = calculateQuotationTotals(
         devices,
@@ -625,8 +632,6 @@ export default function HomePage() {
       const commissioningFee = commissioning?.commissioning_fee || 0;
       const visitFee = commissioning?.visit_fee || 0;
       const installationFee = saveDevices.length > 0 ? icuCalc.finalTotal : (commissioning?.installation_fee || 0);
-      const discountType = commissioning?.discount_type || null;
-      const discountValue = commissioning?.discount_value || 0;
 
       const { devicesWithDistribution, totalAmount } = calculateQuotationTotals(
         saveDevices,
@@ -1147,6 +1152,9 @@ export default function HomePage() {
           devices={devices} 
           clientInfoRef={clientInfoRef}
           editingQuotation={editingQuotation}
+          discountType={discountType}
+          discountValue={discountValue}
+          onDiscountChange={(type, value) => { setDiscountType(type); setDiscountValue(value); }}
         />
       </TabsContent>
 
@@ -1198,6 +1206,9 @@ export default function HomePage() {
               devices={devices} 
               clientInfoRef={clientInfoRef}
               editingQuotation={editingQuotation}
+              discountType={discountType}
+              discountValue={discountValue}
+              onDiscountChange={(type, value) => { setDiscountType(type); setDiscountValue(value); }}
             />
           </div>
         </div>

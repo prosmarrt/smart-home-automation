@@ -3,6 +3,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FileDown, FileSpreadsheet } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { exportToPDF, exportBriefToPDF } from '@/utils/pdfExportLazy';
@@ -25,6 +28,10 @@ interface QuotationSummaryProps {
   devices: Device[];
   clientInfoRef: React.RefObject<ClientInfoSectionRef | null>;
   editingQuotation?: Quotation | null;
+  /** The discount on this quotation. Held by the page so every view of the summary shows the same one. */
+  discountType: 'percentage' | 'fixed' | null;
+  discountValue: number;
+  onDiscountChange: (type: 'percentage' | 'fixed' | null, value: number) => void;
 }
 
 interface DeviceTypeSummary {
@@ -48,7 +55,15 @@ interface CategoryGroup {
   subtotal: number;
 }
 
-export default function QuotationSummary({ rooms, devices, clientInfoRef, editingQuotation }: QuotationSummaryProps) {
+export default function QuotationSummary({
+  rooms,
+  devices,
+  clientInfoRef,
+  editingQuotation,
+  discountType,
+  discountValue,
+  onDiscountChange,
+}: QuotationSummaryProps) {
   const [clientInfo, setClientInfo] = useState<ClientInfo | null>(null);
   const { labels: categoryLabels, getLabel } = useCategoryLabels();
   const [isExporting, setIsExporting] = useState(false);
@@ -56,8 +71,6 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
   const [commissioningFee, setCommissioningFee] = useState(0);
   const [visitFee, setVisitFee] = useState(0);
   const [vatPercentage, setVatPercentage] = useState(0);
-  const [discountType, setDiscountType] = useState<'percentage' | 'fixed' | null>(null);
-  const [discountValue, setDiscountValue] = useState(0);
   // ICU auto-computed total (feeds directly into Installation & Commissioning Fee)
   const [icuTotal, setIcuTotal] = useState(0);
   const handleIcuTotalChange = useCallback((total: number) => setIcuTotal(total), []);
@@ -72,6 +85,7 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
   useEffect(() => {
     loadCommissioningData();
   }, []);
+
 
   useEffect(() => {
     let live = true;
@@ -126,8 +140,6 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
         setCommissioningFee(data.commissioning_fee || 0);
         setVisitFee(data.visit_fee || 0);
         setVatPercentage(data.vat_percentage || 0);
-        setDiscountType(data.discount_type || null);
-        setDiscountValue(data.discount_value || 0);
       }
     } catch (error) {
       console.error('Error loading commissioning data:', error);
@@ -539,6 +551,60 @@ export default function QuotationSummary({ rooms, devices, clientInfoRef, editin
             <p>Fix these in the ICU table (Installation &amp; Commissioning Database) to include them in the split.</p>
           </div>
         )}
+
+        {/* The discount is set here, on this quotation, and saved with it. It is never shared
+            with another quotation. */}
+        <div className="flex flex-wrap items-end gap-3 mb-3">
+          <div className="grid gap-1">
+            <Label htmlFor="quotation-discount-type" className="text-xs font-medium text-muted-foreground">
+              Discount on this quotation
+            </Label>
+            <Select
+              value={discountType ?? 'none'}
+              onValueChange={(value) => {
+                if (value === 'none') {
+                  onDiscountChange(null, 0);
+                } else {
+                  onDiscountChange(value as 'percentage' | 'fixed', discountValue);
+                }
+              }}
+            >
+              <SelectTrigger id="quotation-discount-type" className="h-8 w-[13rem] text-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">No discount</SelectItem>
+                <SelectItem value="percentage">Percentage (%)</SelectItem>
+                <SelectItem value="fixed">Fixed amount (EGP)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {discountType && (
+            <div className="grid gap-1">
+              <Label htmlFor="quotation-discount-value" className="text-xs font-medium text-muted-foreground">
+                {discountType === 'percentage' ? 'Percent' : 'Amount (EGP)'}
+              </Label>
+              <Input
+                id="quotation-discount-value"
+                type="number"
+                min="0"
+                max={discountType === 'percentage' ? '100' : undefined}
+                step={discountType === 'percentage' ? '0.5' : '50'}
+                className="h-8 w-[9rem] text-sm tabular-nums"
+                value={discountValue || ''}
+                placeholder="0"
+                onChange={e => onDiscountChange(discountType, Number.parseFloat(e.target.value) || 0)}
+              />
+            </div>
+          )}
+
+          {discountType && discountValue > 0 && (
+            <p className="text-xs text-muted-foreground pb-2">
+              Takes {discountAmount.toFixed(2)} off this quotation's subtotal of {subtotalBeforeDiscount.toFixed(2)}.
+            </p>
+          )}
+        </div>
 
         <div className="rounded-md border">
           <Table>

@@ -86,9 +86,7 @@ export default function CommissioningInstallation() {
             installation_notes: data.installation_notes,
             estimated_days: data.estimated_days,
             technicians_required: data.technicians_required,
-            vat_percentage: data.vat_percentage,
-            discount_type: data.discount_type,
-            discount_value: data.discount_value
+            vat_percentage: data.vat_percentage
           })
           .eq('id', data.id)
           .eq('user_id', userId);
@@ -106,9 +104,7 @@ export default function CommissioningInstallation() {
             installation_notes: data.installation_notes,
             estimated_days: data.estimated_days,
             technicians_required: data.technicians_required,
-            vat_percentage: data.vat_percentage,
-            discount_type: data.discount_type,
-            discount_value: data.discount_value
+            vat_percentage: data.vat_percentage
           })
           .select()
           .single();
@@ -297,57 +293,12 @@ export default function CommissioningInstallation() {
                 <Percent className="h-4 w-4 text-primary" />
                 <Label className="text-base font-semibold">Discount</Label>
               </div>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="discount-type">Discount Type</Label>
-                  <Select
-                    value={data.discount_type || 'none'}
-                    onValueChange={(value) => {
-                      if (value === 'none') {
-                        setData({ ...data, discount_type: null, discount_value: 0 });
-                      } else {
-                        setData({ ...data, discount_type: value as DiscountType });
-                      }
-                    }}
-                  >
-                    <SelectTrigger id="discount-type">
-                      <SelectValue placeholder="Select discount type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">No Discount</SelectItem>
-                      <SelectItem value="percentage">Percentage (%)</SelectItem>
-                      <SelectItem value="fixed">Fixed Amount (EGP)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
 
-                {data.discount_type && (
-                  <div className="space-y-2">
-                    <Label htmlFor="discount-value">
-                      {data.discount_type === 'percentage' ? 'Discount Percentage (%)' : 'Discount Amount (EGP)'}
-                    </Label>
-                    <Input
-                      id="discount-value"
-                      type="number"
-                      min="0"
-                      max={data.discount_type === 'percentage' ? '100' : undefined}
-                      step="0.01"
-                      value={data.discount_value}
-                      onChange={(e) => setData({ ...data, discount_value: parseFloat(e.target.value) || 0 })}
-                    />
-                  </div>
-                )}
-              </div>
-
-              {data.discount_type && data.discount_value > 0 && (
-                <p className="text-sm text-muted-foreground">
-                  {data.discount_type === 'percentage' 
-                    ? `A ${data.discount_value}% discount will be applied to the total amount`
-                    : `A discount of EGP ${data.discount_value.toFixed(2)} will be applied to the total amount`
-                  }
-                </p>
-              )}
+              <p className="text-sm text-muted-foreground">
+                The discount is set on each quotation now, in its summary on the quotation screen, and saved with
+                that quotation. Nothing here is applied to a quotation any more, so one client's discount can no
+                longer follow you into the next one.
+              </p>
             </div>
           </div>
 
