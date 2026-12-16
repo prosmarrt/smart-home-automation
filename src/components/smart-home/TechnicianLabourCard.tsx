@@ -8,7 +8,7 @@ import { Separator } from '@/components/ui/separator';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { HardHat, Plus, Trash2, RotateCcw, Search, Filter } from 'lucide-react';
+import { HardHat, Plus, Trash2, RotateCcw, Search, Filter, Users } from 'lucide-react';
 import {
   emptyJob,
   getJobLabour,
@@ -21,6 +21,9 @@ import {
 } from '@/utils/technicianLabour';
 import type { useQuotationLabour } from '@/hooks/useQuotationLabour';
 import { formatEGP } from '@/utils/money';
+import { useTechnicians } from '@/hooks/useTechnicians';
+import TechnicianPicker from './TechnicianPicker';
+import TechniciansManagerDialog from './TechniciansManagerDialog';
 import { StatusBadge } from './StatusBadge';
 
 /**
@@ -45,6 +48,8 @@ export default function TechnicianLabourCard({
   labour: ReturnType<typeof useQuotationLabour>;
 }) {
   const { store, sync, updateJob: saveJob, clearJob: clearSavedJob, selectJob } = labour;
+  const technicians = useTechnicians();
+  const [manageOpen, setManageOpen] = useState(false);
 
   const sorted = useMemo(
     () => [...quotations].sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? '')),
@@ -103,9 +108,21 @@ export default function TechnicianLabourCard({
             <HardHat className="h-4 w-4 text-amber-600" />
             Technician Labour Cost — Internal Only
           </CardTitle>
-          <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border-0 text-[11px]">
-            Not shown on quotations
-          </Badge>
+          <div className="flex items-center gap-2">
+            <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border-0 text-[11px]">
+              Not shown on quotations
+            </Badge>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1.5 text-xs"
+              onClick={() => setManageOpen(true)}
+              title="Add, rename, re-rate or switch off a technician"
+            >
+              <Users className="h-3.5 w-3.5" />
+              Technicians
+            </Button>
+          </div>
         </div>
         <p className="text-xs text-muted-foreground">
           Your own crew cost for each job. Nothing entered here goes into the quotation, the PDF or anything the
@@ -202,13 +219,12 @@ export default function TechnicianLabourCard({
                 <span />
               </div>
               {job.techs.map((t, i) => (
-                <div key={t.id} className="grid grid-cols-[1.25rem_1fr_8.5rem_2rem] items-center gap-2">
-                  <span className="text-xs text-muted-foreground text-right tabular-nums">{i + 1}</span>
-                  <Input
-                    className="h-8 text-sm"
-                    placeholder={`Technician ${i + 1} name (optional)`}
-                    value={t.name}
-                    onChange={e => updateTech(t.id, { name: e.target.value })}
+                <div key={t.id} className="grid grid-cols-[1.25rem_1fr_8.5rem_2rem] items-start gap-2">
+                  <span className="text-xs text-muted-foreground text-right tabular-nums pt-2">{i + 1}</span>
+                  <TechnicianPicker
+                    row={t}
+                    technicians={technicians.active}
+                    onChange={patch => updateTech(t.id, patch)}
                   />
                   <Input
                     type="number"
@@ -358,6 +374,15 @@ export default function TechnicianLabourCard({
           </p>
         )}
       </CardContent>
+
+      <TechniciansManagerDialog
+        open={manageOpen}
+        onOpenChange={setManageOpen}
+        technicians={technicians.technicians}
+        state={technicians.state}
+        onCreate={technicians.create}
+        onUpdate={technicians.update}
+      />
     </Card>
   );
 }

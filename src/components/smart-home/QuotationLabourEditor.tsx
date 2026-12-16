@@ -1,10 +1,14 @@
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
-import { HardHat, Plus, Trash2 } from 'lucide-react';
+import { HardHat, Plus, Trash2, Users } from 'lucide-react';
 import { newTechRow, summariseJob, type JobLabour } from '@/utils/technicianLabour';
 import { useJobLabour } from '@/hooks/useJobLabour';
+import { useTechnicians } from '@/hooks/useTechnicians';
+import TechnicianPicker from './TechnicianPicker';
+import TechniciansManagerDialog from './TechniciansManagerDialog';
 import { formatEGP } from '@/utils/money';
 import type { Quotation } from '@/types/types';
 
@@ -26,6 +30,8 @@ export default function QuotationLabourEditor({
   installationRevenue: number;
 }) {
   const { job, sync, update } = useJobLabour(quotation.id);
+  const technicians = useTechnicians();
+  const [manageOpen, setManageOpen] = useState(false);
 
   const summary = summariseJob(job, { ...quotation, installation_price: installationRevenue });
 
@@ -40,9 +46,21 @@ export default function QuotationLabourEditor({
           <HardHat className="h-4 w-4 text-amber-600" />
           Technician Labour — Internal Only
         </h4>
-        <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border-0 text-[11px]">
-          Not shown on the quotation
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border-0 text-[11px]">
+            Not shown on the quotation
+          </Badge>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 gap-1.5 text-xs"
+            onClick={() => setManageOpen(true)}
+            title="Add, rename, re-rate or switch off a technician"
+          >
+            <Users className="h-3.5 w-3.5" />
+            Technicians
+          </Button>
+        </div>
       </div>
 
       <p className="text-xs text-muted-foreground mb-3">
@@ -73,13 +91,12 @@ export default function QuotationLabourEditor({
           <span>Daily rate (EGP)</span>
           <span />
         </div>
-        {job.techs.map((t, i) => (
-          <div key={t.id} className="grid grid-cols-[1fr_8.5rem_2rem] items-center gap-2">
-            <Input
-              className="h-8 text-sm"
-              placeholder={`Technician ${i + 1} name (optional)`}
-              value={t.name}
-              onChange={e => updateTech(t.id, { name: e.target.value })}
+        {job.techs.map(t => (
+          <div key={t.id} className="grid grid-cols-[1fr_8.5rem_2rem] items-start gap-2">
+            <TechnicianPicker
+              row={t}
+              technicians={technicians.active}
+              onChange={patch => updateTech(t.id, patch)}
             />
             <Input
               type="number"
@@ -143,6 +160,15 @@ export default function QuotationLabourEditor({
             ? 'Saved on this device only: the shared database table is not reachable right now.'
             : 'Loading the saved figures…'}
       </p>
+
+      <TechniciansManagerDialog
+        open={manageOpen}
+        onOpenChange={setManageOpen}
+        technicians={technicians.technicians}
+        state={technicians.state}
+        onCreate={technicians.create}
+        onUpdate={technicians.update}
+      />
     </div>
   );
 }
