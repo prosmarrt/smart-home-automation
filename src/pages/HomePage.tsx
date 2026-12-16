@@ -82,6 +82,9 @@ export default function HomePage() {
   const loadedKeyRef = useRef<string | null>(null);
   const hasLoadedOnce = useRef(false);
   const DRAFT_KEY = 'quotation_draft_v2';
+  // Set once a quotation has been saved: the working set is being cleared, so the draft
+  // effect must not write the old client's rooms and devices back into storage.
+  const suppressDraftRef = useRef(false);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { toast } = useToast();
   const { user, isAdmin, isLoading: authLoading } = useAuth();
@@ -215,7 +218,7 @@ export default function HomePage() {
 
   // Local draft: keeps client info, rooms and devices in this browser so nothing is lost on navigation, refresh or idle
   useEffect(() => {
-    if (loading || !user) return;
+    if (loading || !user || suppressDraftRef.current) return;
     const t = setTimeout(() => {
       try {
         const client = clientInfoRef.current?.getClientInfo?.();
@@ -233,7 +236,7 @@ export default function HomePage() {
 
   // Also snapshot client info every few seconds (the form keeps it internally, so typing does not trigger the effect above)
   useEffect(() => {
-    if (loading || !user) return;
+    if (loading || !user || suppressDraftRef.current) return;
     const id = setInterval(() => {
       try {
         const raw = localStorage.getItem(DRAFT_KEY);
@@ -332,21 +335,18 @@ export default function HomePage() {
           setTimeout(restoreClientDraft, 400);
         }, 100);
       } else {
-        // Normal mode: load from database
+        // Normal mode: a new quotation starts clean. The only thing that carries in is an
+        // unfinished draft of this same new quotation - that is what keeps work in progress
+        // safe across navigation, refresh and idle. Rooms, devices and client details from a
+        // previous client belong to that quotation, not to the next one, so they are never
+        // loaded here.
         setEditingQuotation(null);
-        const [roomsData, devicesData] = await Promise.all([
-          roomsApi.getAll(),
-          devicesApi.getAll()
-        ]);
-        setRooms(roomsData);
-        setDevices(devicesData);
-        
-        // Load client info from database in normal mode
+        const draft = readDraft();
+        setRooms(draft?.rooms ?? []);
+        setDevices(draft?.devices ?? []);
+
         setTimeout(() => {
-          if (clientInfoRef.current) {
-            clientInfoRef.current.loadClientInfo();
-          }
-          setTimeout(restoreClientDraft, 600);
+          restoreClientDraft();
         }, 100);
       }
     } catch (error) {
@@ -710,6 +710,11 @@ export default function HomePage() {
         localStorage.removeItem('quotation_state_backup');
         localStorage.removeItem(DRAFT_KEY);
         
+        // The quotation keeps its own copy of the rooms, devices and client details, so the
+        // working set is emptied here: the next quotation must start clean.
+        suppressDraftRef.current = true;
+        clearAllQuotationData().catch((error) => console.error('Could not clear the working set:', error));
+
         // Navigate to the updated quotation
         navigate(`/quotation/${editQuotationId}`);
       } else {
@@ -726,6 +731,11 @@ export default function HomePage() {
         localStorage.removeItem('quotation_state_backup');
         localStorage.removeItem(DRAFT_KEY);
         
+        // The quotation keeps its own copy of the rooms, devices and client details, so the
+        // working set is emptied here: the next quotation must start clean.
+        suppressDraftRef.current = true;
+        clearAllQuotationData().catch((error) => console.error('Could not clear the working set:', error));
+
         // Navigate to the new quotation
         navigate(`/quotation/${savedQuotation.id}`);
       }

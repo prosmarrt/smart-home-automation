@@ -24,9 +24,18 @@ export interface ClientInfoSectionRef {
 
 interface ClientInfoSectionProps {
   isEditMode?: boolean;
+  /**
+   * Load the client details saved for this user when the form opens.
+   *
+   * Off by default: those details belong to the client of the quotation that was
+   * being written when they were typed, so a new quotation must not open with
+   * the previous client already filled in. Pass true only for a screen that is
+   * deliberately continuing that same client.
+   */
+  loadSavedClientInfo?: boolean;
 }
 
-const ClientInfoSection = forwardRef<ClientInfoSectionRef, ClientInfoSectionProps>(({ isEditMode = false }, ref) => {
+const ClientInfoSection = forwardRef<ClientInfoSectionRef, ClientInfoSectionProps>(({ isEditMode = false, loadSavedClientInfo = false }, ref) => {
   const [clientInfo, setClientInfo] = useState<ClientInfo | null>(null);
   const [clientName, setClientName] = useState('');
   const [address, setAddress] = useState('');
@@ -44,13 +53,13 @@ const ClientInfoSection = forwardRef<ClientInfoSectionRef, ClientInfoSectionProp
   const isInitialLoadRef = useRef(true);
 
   useEffect(() => {
-    // Only auto-load client info when NOT in edit mode
-    if (!isEditMode) {
+    // Only auto-load client info when NOT in edit mode, and only when the screen asked for it
+    if (!isEditMode && loadSavedClientInfo) {
       loadClientInfo();
     } else {
       setIsLoading(false);
     }
-  }, [isEditMode]);
+  }, [isEditMode, loadSavedClientInfo]);
 
   // Expose methods to parent component via ref
   useImperativeHandle(ref, () => ({
