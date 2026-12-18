@@ -1018,9 +1018,7 @@ export async function exportToPDF({
     'I hereby acknowledge that I have reviewed and accept the quotation provided above.',
     'I understand and agree to the terms and conditions outlined in this document.',
     '',
-    'The enclosed disclaimer is an integral part of this offer.',
-    '',
-    'This quotation is valid for 30 days from the date of issue.'
+    'The enclosed disclaimer is an integral part of this offer.'
   ];
 
   acceptanceText.forEach(line => {
