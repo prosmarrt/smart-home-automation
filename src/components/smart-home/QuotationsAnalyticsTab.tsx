@@ -87,8 +87,16 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
       revenue:       list.reduce((s, q) => s + (q.total_amount ?? 0), 0),
     });
 
+    // Every quotation that has been converted to an invoice, in invoice-number
+    // order: this is the invoice list, and it does not care how much has been
+    // paid. A fully paid invoice is still an invoice.
+    const invoices = quotations
+      .filter(q => q.is_invoice)
+      .sort((a, b) => (a.invoice_number ?? '').localeCompare(b.invoice_number ?? '', undefined, { numeric: true }));
+
     const invoicedFees  = feesFor(invoiced);
     const partialFees   = feesFor(partiallyPaid);
+    const fullyPaidFees = feesFor(fullyPaid);
     const combinedFees  = feesFor(revenueQuotations);
 
     // Conversion funnel: only quotations that ever left Draft
@@ -112,9 +120,10 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
 
     return {
       invoiced, partiallyPaid, fullyPaid, pipeline, declined, approved, draft,
+      invoices,
       revenueQuotations, expired, postDraft, converted,
       totalRevenue, totalCost, grossProfit,
-      invoicedFees, partialFees, combinedFees,
+      invoicedFees, partialFees, fullyPaidFees, combinedFees,
       conversionRate, pipelineRate, declinedRate,
     };
   }, [quotations]);
@@ -135,6 +144,14 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
       icon: CreditCard,
       color: 'text-blue-600',
       bg: 'bg-blue-50 dark:bg-blue-950/30',
+    },
+    {
+      title: 'Fully Paid Revenue',
+      value: `EGP ${fmt(stats.fullyPaidFees.revenue)}`,
+      sub: `${stats.fullyPaid.length} quotation${stats.fullyPaid.length !== 1 ? 's' : ''}`,
+      icon: FileCheck2,
+      color: 'text-teal-600',
+      bg: 'bg-teal-50 dark:bg-teal-950/30',
     },
     {
       title: 'Pipeline + Declined (excl.)',
@@ -198,6 +215,7 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
   const summaryRows: { status: string; list: Quotation[]; revenueEligible: boolean }[] = [
     { status: 'Invoiced',       list: stats.invoiced,      revenueEligible: true  },
     { status: 'Partially Paid', list: stats.partiallyPaid, revenueEligible: true  },
+    { status: 'Fully Paid',     list: stats.fullyPaid,     revenueEligible: true  },
     { status: 'Approved',       list: stats.approved,      revenueEligible: false },
     { status: 'Pipeline',       list: stats.pipeline,      revenueEligible: false },
     { status: 'Declined',       list: stats.declined,      revenueEligible: false },
@@ -208,8 +226,8 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
     <div className="space-y-6">
       {/* ── Revenue note ──────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 px-4 py-3 text-xs text-blue-800 dark:text-blue-300">
-        <strong>Financial Calculation Rule:</strong> Revenue figures include only{' '}
-        <strong>Invoiced</strong> and <strong>Partially Paid</strong> quotations.{' '}
+        <strong>Financial Calculation Rule:</strong> Revenue figures include every issued invoice —{' '}
+        <strong>Invoiced</strong>, <strong>Partially Paid</strong> and <strong>Fully Paid</strong>.{' '}
         <strong>Approved</strong> (pricing confirmed, not yet invoiced),{' '}
         <strong>Pipeline</strong> (in progress, changed from Approved), and{' '}
         <strong>Declined</strong> (rejected) are excluded from all revenue reporting.
@@ -238,7 +256,7 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
       <MonthlyFinancialsCard quotations={quotations} labourStore={labour.store} />
 
       {/* ── KPI row ───────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         {kpiCards.map(card => (
           <Card key={card.title} className={`border-0 ${card.bg}`}>
             <CardContent className="p-4">
@@ -407,8 +425,9 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
                 </thead>
                 <tbody className="divide-y">
                   {[
-                    { label: 'Invoiced',       fees: stats.invoicedFees,  status: 'Invoiced' },
-                    { label: 'Partially Paid', fees: stats.partialFees,   status: 'Partially Paid' },
+                    { label: 'Invoiced',       fees: stats.invoicedFees,   status: 'Invoiced' },
+                    { label: 'Partially Paid', fees: stats.partialFees,    status: 'Partially Paid' },
+                    { label: 'Fully Paid',     fees: stats.fullyPaidFees,  status: 'Fully Paid' },
                   ].map(row => (
                     <tr key={row.label} className="hover:bg-muted/40">
                       <td className="py-2 pr-4"><StatusBadge status={row.status} /></td>
@@ -438,20 +457,21 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
         </Card>
       </div>
 
-      {/* ── Invoiced detail ───────────────────────────────────────────────── */}
-      {stats.invoiced.length > 0 && (
+      {/* ── Invoice list: every converted invoice, whatever has been paid ─── */}
+      {stats.invoices.length > 0 && (
         <QuotationDetailTable
-          title={<><FileCheck2 className="h-4 w-4 text-emerald-600" />Invoiced Quotations ({stats.invoiced.length})</>}
-          quotations={stats.invoiced}
+          title={<><FileCheck2 className="h-4 w-4 text-emerald-600" />Invoices ({stats.invoices.length})</>}
+          quotations={stats.invoices}
           navigate={navigate}
+          totalLabel="All invoices"
         />
       )}
 
-      {/* ── Partially Paid detail ─────────────────────────────────────────── */}
-      {stats.partiallyPaid.length > 0 && (
+      {/* ── Partially Paid detail (quotations with a payment, not yet invoiced) ── */}
+      {stats.partiallyPaid.some(q => !q.is_invoice) && (
         <QuotationDetailTable
-          title={<><CreditCard className="h-4 w-4 text-blue-600" />Partially Paid Quotations ({stats.partiallyPaid.length})</>}
-          quotations={stats.partiallyPaid}
+          title={<><CreditCard className="h-4 w-4 text-blue-600" />Partially Paid, Not Yet Invoiced ({stats.partiallyPaid.filter(q => !q.is_invoice).length})</>}
+          quotations={stats.partiallyPaid.filter(q => !q.is_invoice)}
           navigate={navigate}
           highlightColor="text-blue-700 dark:text-blue-400"
         />
@@ -540,7 +560,7 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground mb-3">
-              <strong>Approved</strong> means pricing is confirmed — it does <em>not</em> indicate an invoice has been issued. Move to <strong>Invoiced</strong> or <strong>Partially Paid</strong> to include in revenue.
+              <strong>Approved</strong> means pricing is confirmed — it does <em>not</em> indicate an invoice has been issued. Move it to <strong>Invoiced</strong>, <strong>Partially Paid</strong> or <strong>Fully Paid</strong> to include it in revenue.
             </p>
             <div className="overflow-x-auto">
               <table className="w-full text-xs whitespace-nowrap">
@@ -608,11 +628,14 @@ function QuotationDetailTable({
   quotations,
   navigate,
   highlightColor = 'text-emerald-700 dark:text-emerald-400',
+  totalLabel,
 }: {
   title: React.ReactNode;
   quotations: Quotation[];
   navigate: (path: string) => void;
   highlightColor?: string;
+  /** When set, the table ends with a total of every row, labelled with this. */
+  totalLabel?: string;
 }) {
   return (
     <Card>
@@ -620,7 +643,7 @@ function QuotationDetailTable({
         <CardTitle className="text-sm flex items-center gap-2">{title}</CardTitle>
       </CardHeader>
       <CardContent>
-        <QuotationTable quotations={quotations} navigate={navigate} amountClass={highlightColor} />
+        <QuotationTable quotations={quotations} navigate={navigate} amountClass={highlightColor} totalLabel={totalLabel} />
       </CardContent>
     </Card>
   );
@@ -631,11 +654,13 @@ function QuotationTable({
   navigate,
   amountClass = 'text-foreground',
   showAge = false,
+  totalLabel,
 }: {
   quotations: Quotation[];
   navigate: (path: string) => void;
   amountClass?: string;
   showAge?: boolean;
+  totalLabel?: string;
 }) {
   function ageSince(iso: string): string {
     const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
@@ -681,6 +706,19 @@ function QuotationTable({
             </tr>
           ))}
         </tbody>
+        {totalLabel && (
+          <tfoot>
+            <tr className="border-t font-semibold">
+              <td className="py-2 pr-3 text-xs" colSpan={showAge ? 5 : 4}>
+                {totalLabel} ({quotations.length})
+              </td>
+              <td className={`py-2 pr-3 text-right tabular-nums ${amountClass}`}>
+                EGP {fmt(quotations.reduce((sum, q) => sum + (q.total_amount ?? 0), 0))}
+              </td>
+              <td />
+            </tr>
+          </tfoot>
+        )}
       </table>
     </div>
   );

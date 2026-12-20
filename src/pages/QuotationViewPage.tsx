@@ -1171,7 +1171,7 @@ export default function QuotationViewPage() {
                     <span className="text-destructive font-semibold">exclude it from all financial calculations and revenue reports.</span>
                   </span>
                   <span className="block text-sm">
-                    Only <strong>Invoiced</strong> or <strong>Partially Paid</strong> quotations count toward revenue. You can revert this change later if needed.
+                    Only <strong>Invoiced</strong>, <strong>Partially Paid</strong> or <strong>Fully Paid</strong> quotations count toward revenue. You can revert this change later if needed.
                   </span>
                 </AlertDialogDescription>
               </AlertDialogHeader>

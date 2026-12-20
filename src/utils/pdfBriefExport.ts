@@ -553,6 +553,17 @@ export async function exportBriefToPDF({
     },
   });
 
+  // The 18-month warranty, under the totals on the quotation page itself. It stays in the terms below as
+  // well; this is the line the client sees next to the total.
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  // @ts-expect-error jspdf-autotable extends doc
+  const totalsBottom = doc.lastAutoTable.finalY + 6;
+  if (totalsBottom < ph - 12) {
+    doc.text('All devices are under warranty for 18 months from delivery date.', margin, totalsBottom);
+  }
+  doc.setFont('helvetica', 'normal');
+
   // ── page 2: Terms & Conditions ───────────────────────────────────────────
   doc.addPage();
   let ty = 20;

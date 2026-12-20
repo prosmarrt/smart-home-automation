@@ -765,6 +765,17 @@ export async function exportToPDF({
   // Preliminary-quotation note, directly under the totals: Arabic first, English under it
   yPosition = drawQuotationNote(doc, yPosition, pageWidth, pageHeight) + 12;
 
+  // The 18-month warranty, right under the totals on the quotation itself. It is also on the terms page at
+  // the back, but the client reads the page with the money on it, so the warranty is stated there too.
+  if (yPosition > pageHeight - 25) {
+    doc.addPage();
+    yPosition = 20;
+  }
+  doc.setFontSize(10);
+  doc.setFont('helvetica', 'bold');
+  doc.text('All devices are under warranty for 18 months from delivery date.', 15, yPosition);
+  yPosition += 8;
+
   if (yPosition > pageHeight - 60) {
     doc.addPage();
     yPosition = 20;

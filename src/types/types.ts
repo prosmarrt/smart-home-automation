@@ -279,12 +279,22 @@ export interface CommissioningInstallation {
 export type QuotationStatus = 'Draft' | 'Approved' | 'Pipeline' | 'Declined' | 'Invoiced' | 'Partially Paid' | 'Fully Paid';
 
 /**
+ * Invoice statuses: every status that means an invoice has been issued.
+ * A quotation reaches one of these by being converted, and from then on it is
+ * listed and totalled with the invoices whatever it has been paid.
+ */
+export const INVOICE_STATUSES: QuotationStatus[] = ['Invoiced', 'Partially Paid', 'Fully Paid'];
+
+/**
  * Revenue-eligible statuses: only these are included in financial calculations.
+ * - Invoiced / Partially Paid / Fully Paid: an invoice has been issued, so the
+ *   money is revenue. Fully Paid used to be missing here, which dropped every
+ *   invoice that got paid in full out of the revenue totals and the invoice list.
  * - Approved: pricing confirmed, NOT included in revenue (not yet operational)
  * - Pipeline: previously Approved, moving forward in sales; excluded from financial reporting
  * - Declined: quotation rejected / no longer viable; excluded from all financial reporting
  */
-export const REVENUE_STATUSES: QuotationStatus[] = ['Invoiced', 'Partially Paid'];
+export const REVENUE_STATUSES: QuotationStatus[] = INVOICE_STATUSES;
 export const NON_REVENUE_STATUSES: QuotationStatus[] = ['Draft', 'Approved', 'Pipeline', 'Declined'];
 
 /** Statuses that originate from an Approved quotation and affect revenue exclusion */

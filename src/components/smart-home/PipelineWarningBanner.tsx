@@ -22,7 +22,7 @@ const CONFIG: Record<string, {
     message:
       'This quotation is Approved (pricing confirmed) but is NOT yet counted in revenue. ' +
       'Moving it to Pipeline or Declined will permanently exclude it from all financial calculations. ' +
-      'Move to Invoiced or Partially Paid to include it in revenue reporting.',
+      'Move to Invoiced, Partially Paid or Fully Paid to include it in revenue reporting.',
     cls: 'bg-amber-50 border-amber-300 text-amber-900 dark:bg-amber-950/40 dark:border-amber-700 dark:text-amber-200',
     iconCls: 'text-amber-600 dark:text-amber-400',
   },

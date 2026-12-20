@@ -81,7 +81,7 @@ export function buildMonthlyFinancials(args: {
     first.set(t.quotation_id, perQ);
   }
 
-  // ── invoiced quotations (same rule as the financial totals: Invoiced + Partially Paid) ──
+  // ── invoiced quotations (same rule as the financial totals: every issued invoice) ──
   const invoicedLines: InvoicedLine[] = [];
   for (const q of quotations) {
     if (!REVENUE_STATUSES.includes(q.status)) continue;

@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import type { Quotation, QuotationStatus } from '@/types/types';
+import { INVOICE_STATUSES } from '@/types/types';
 import { Loader2, FileText, Trash2, Eye, Pencil, Save, Check, X, BarChart3, ChevronDown, Filter, SortAsc, SortDesc, CheckSquare, Square, Receipt } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -28,8 +29,6 @@ import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 import { formatEGP } from '@/utils/money';
 
 const ALL_STATUSES: QuotationStatus[] = ['Draft', 'Approved', 'Pipeline', 'Declined', 'Invoiced', 'Partially Paid', 'Fully Paid'];
-/** Statuses that mean the quotation is or was invoiced, so it must carry an invoice number. */
-const INVOICE_STATUSES: QuotationStatus[] = ['Invoiced', 'Partially Paid', 'Fully Paid'];
 
 const STATUS_TRANSITIONS: Record<QuotationStatus, QuotationStatus[]> = {
   'Draft':          ['Approved'],
@@ -347,7 +346,7 @@ export default function QuotationsPage() {
                 <span className="text-destructive font-semibold">permanently exclude it from all financial calculations and revenue reports.</span>
               </span>
               <span className="block text-sm">
-                Only quotations in <strong>Invoiced</strong> or <strong>Partially Paid</strong> status are included in revenue. This action is reversible — you can move the quotation back to Approved if needed.
+                Only quotations in <strong>Invoiced</strong>, <strong>Partially Paid</strong> or <strong>Fully Paid</strong> status are included in revenue. This action is reversible — you can move the quotation back to Approved if needed.
               </span>
             </AlertDialogDescription>
           </AlertDialogHeader>

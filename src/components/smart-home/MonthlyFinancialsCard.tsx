@@ -278,7 +278,7 @@ export default function MonthlyFinancialsCard({
             </TabsContent>
 
             <p className="mt-3 text-xs text-muted-foreground">
-              Amounts in EGP. Invoiced = Invoiced and Partially Paid quotations, placed in the month they were invoiced.
+              Amounts in EGP. Invoiced = Invoiced, Partially Paid and Fully Paid quotations, placed in the month they were invoiced.
               Fees are the installation and visit prices of those quotations.
               Technician labour is ProSmart's own crew cost (internal only, never on a client document), placed in the same
               month as the quotation it belongs to; Net = Total Fees − Technician Labour.
