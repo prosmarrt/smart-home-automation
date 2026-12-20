@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import type { Room, Device, ClientInfo, DevicePrice, DeviceCategory, Protocol, SwitchGang, IntercomType, VATSettings, Quotation, QuotationVersion, Profile, CommissioningInstallation, Payment, PaymentMethod, DeviceTemplate } from '@/types/types';
+import { isInvoiceQuotation } from '@/types/types';
 import { priceHistoryApi } from './priceHistoryApi';
 import { priceApprovalsApi } from './priceApprovalsApi';
 import { withRetry, isTransientError } from '@/utils/retry';
@@ -953,6 +954,16 @@ export const quotationsApi = {
     if (error) throw error;
   },
 
+  /**
+   * Freeze or reopen an issued invoice. Converting to an invoice locks it (is_editable = false), so the
+   * quotation the client holds never changes by accident. Only an admin reopen sets it back to true, and
+   * that is a deliberate action on the quotation page, not a side effect of any save.
+   */
+  async setEditable(id: string, editable: boolean): Promise<void> {
+    const { error } = await supabase.from('quotations').update({ is_editable: editable }).eq('id', id);
+    if (error) throw error;
+  },
+
   async update(id: string, quotation: Partial<Omit<Quotation, 'id' | 'user_id' | 'created_at' | 'updated_at'>>): Promise<Quotation> {
     const userId = await getUserId();
     const adminUser = await isAdmin();
@@ -964,7 +975,31 @@ export const quotationsApi = {
       .eq('id', id);
     
     const { data: currentQuotation } = await (adminUser ? currentQuery : currentQuery.eq('user_id', userId)).maybeSingle();
-    
+
+    // An issued invoice is a fixed record. Its items, fees and total never move again: a change he
+    // wants belongs to a new quotation, not to the invoice the client already holds. This is the one
+    // gate every save path goes through (the builder, the summary, the list's inline client edit), so
+    // an invoice cannot be edited by accident from any of them.
+    const issuedInvoice = currentQuotation
+      && (currentQuotation.is_invoice === true || !!currentQuotation.invoice_number)
+      && currentQuotation.is_editable === false;
+    if (issuedInvoice) {
+      const frozen = [
+        'devices_data', 'rooms_data', 'commissioning_price', 'visit_price', 'installation_price',
+        'discount_type', 'discount_value', 'vat_percentage', 'total_amount', 'remaining_balance',
+      ];
+      const changed = Object.keys(quotation).filter(
+        (key) => frozen.includes(key)
+          && JSON.stringify((quotation as Record<string, unknown>)[key]) !== JSON.stringify((currentQuotation as Record<string, unknown>)[key]),
+      );
+      if (changed.length > 0) {
+        const label = currentQuotation.invoice_number ? `invoice ${currentQuotation.invoice_number}` : 'an invoice';
+        throw new Error(
+          `This quotation is ${label} and is frozen (${changed.join(', ')}). Create a new quotation for the change, or reopen the invoice from its page as an admin.`,
+        );
+      }
+    }
+
     // Save current state as a version before updating
     if (currentQuotation) {
       const versionNumber = (currentQuotation.current_version || 1);

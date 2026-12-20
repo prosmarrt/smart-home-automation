@@ -51,6 +51,7 @@ export default function QuotationViewPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [showConvertDialog, setShowConvertDialog] = useState(false);
+  const [showReopenDialog, setShowReopenDialog] = useState(false);
   const [showPaymentDialog, setShowPaymentDialog] = useState(false);
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
   const [deletingPaymentId, setDeletingPaymentId] = useState<string | null>(null);
@@ -811,10 +812,14 @@ export default function QuotationViewPage() {
 
     try {
       const invoiceNumber = await quotationsApi.convertToInvoice(id);
-      
+
+      // Conversion is the hand-over moment: the quotation is saved, numbered and locked, so the record
+      // the client holds can never move again. Reopening it is a separate, deliberate admin action.
+      await quotationsApi.setEditable(id, false);
+
       toast({
         title: 'Success',
-        description: `Converted to Invoice: ${invoiceNumber}`,
+        description: `Converted to Invoice: ${invoiceNumber}. The invoice is now locked and cannot be edited.`,
       });
 
       setShowConvertDialog(false);
@@ -823,6 +828,30 @@ export default function QuotationViewPage() {
       toast({
         title: 'Error',
         description: error instanceof Error ? error.message : 'Failed to convert to invoice',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  /**
+   * Admin only, deliberate: reopen an issued invoice so it can be corrected. The number, status and
+   * payments stay exactly as they are; only the edit lock is lifted, and every save afterwards is
+   * recorded in the version history like any other amendment.
+   */
+  const handleReopenInvoice = async () => {
+    if (!id) return;
+    try {
+      await quotationsApi.setEditable(id, true);
+      toast({
+        title: 'Invoice reopened',
+        description: 'This invoice can be edited again. Its number and payments are unchanged. Lock it again when you are done.',
+      });
+      setShowReopenDialog(false);
+      await loadQuotation(id);
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description: error instanceof Error ? error.message : 'Failed to reopen the invoice',
         variant: 'destructive',
       });
     }
@@ -1078,6 +1107,12 @@ export default function QuotationViewPage() {
         </div>
         
         <div className="flex gap-2">
+          {isAdminUser && !quotation.is_editable && (
+            <Button variant="outline" onClick={() => setShowReopenDialog(true)}>
+              <Edit2 className="h-4 w-4 mr-2" />
+              Reopen invoice (admin)
+            </Button>
+          )}
           {quotation.is_editable && (
             <>
               <Select value={currentLanguage} onValueChange={(value) => handleSwitchLanguage(value as QuotationLanguage)}>
@@ -2472,6 +2507,23 @@ export default function QuotationViewPage() {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={handleConvertToInvoice}>
               Convert to Invoice
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={showReopenDialog} onOpenChange={setShowReopenDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reopen this invoice for editing?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This is an admin action on an invoice that has already been issued. Its number, status and payments stay as they are, but the items, fees and total become editable again and any save is recorded in the version history. Lock it again when you are done.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleReopenInvoice}>
+              Reopen for editing
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

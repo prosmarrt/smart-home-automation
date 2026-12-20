@@ -166,6 +166,8 @@ export default function QuotationsPage() {
       let invoiceNumber = quotation.invoice_number;
       if (INVOICE_STATUSES.includes(newStatus) && !invoiceNumber) {
         invoiceNumber = await quotationsApi.assignInvoiceNumber(quotation.id);
+        // An invoiced quotation is locked the moment it gets its number.
+        await quotationsApi.setEditable(quotation.id, false);
       }
       await quotationsApi.updateStatus(quotation.id, newStatus);
       await quotationStatusAuditApi.record(quotation.id, quotation.status, newStatus);
@@ -224,6 +226,7 @@ export default function QuotationsPage() {
         // Same rule as a single change: becoming Invoiced means getting a number.
         if (bulkTarget && INVOICE_STATUSES.includes(bulkTarget) && !q.invoice_number) {
           await quotationsApi.assignInvoiceNumber(q.id);
+          await quotationsApi.setEditable(q.id, false);
         }
         await quotationsApi.updateStatus(q.id, bulkTarget);
         await quotationStatusAuditApi.record(q.id, q.status, bulkTarget);
