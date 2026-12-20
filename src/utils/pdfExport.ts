@@ -119,6 +119,8 @@ export interface PDFExportOptions {
   isInvoice?: boolean;
   /** Printed on the invoice under the client details. */
   invoiceNumber?: string | null;
+  /** The invoice date: the date the payment is in. Printed with the delivery date on an invoice. */
+  invoiceDate?: string | null;
   categoryLabels?: Record<string, string>;
   openInNewTab?: boolean;
   targetWindow?: Window | null;
@@ -442,6 +444,7 @@ export async function exportToPDF({
   includeSmartSystemsLogo = true,
   isInvoice = false,
   invoiceNumber = null,
+  invoiceDate = null,
   categoryLabels = {},
   openInNewTab = false,
   targetWindow = null,
@@ -527,8 +530,16 @@ export async function exportToPDF({
 
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
-  const currentDate = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-  doc.text(`Date: ${currentDate}`, pageWidth / 2, yPosition + 28, { align: 'center' });
+  if (isInvoice) {
+    // An invoice carries its own date - the date the payment is in - and the delivery date.
+    // Both are stored, so reprinting an old invoice prints the same dates, not today's.
+    const invoiceDateText = invoiceDate ? formatDate(invoiceDate) : '-';
+    const deliveryDateText = installationDate ? formatDate(installationDate) : '-';
+    doc.text(`Invoice Date: ${invoiceDateText}    Delivery Date: ${deliveryDateText}`, pageWidth / 2, yPosition + 28, { align: 'center' });
+  } else {
+    const currentDate = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    doc.text(`Date: ${currentDate}`, pageWidth / 2, yPosition + 28, { align: 'center' });
+  }
 
   // Move Total text down to avoid logo overlap - positioned below logo area
   doc.setFontSize(12);

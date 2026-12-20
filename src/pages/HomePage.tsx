@@ -665,6 +665,7 @@ export default function HomePage() {
         warranty_end_date: null,
         status: 'Draft' as const,
         is_invoice: false,
+        invoiced_at: null,
         invoice_number: null,
         total_paid: 0,
         remaining_balance: totalAmount,

@@ -379,6 +379,8 @@ export interface Quotation {
   status: QuotationStatus;
   is_invoice: boolean;
   invoice_number: string | null;
+  /** The date the invoice carries: set at conversion from the payment that completed the balance. */
+  invoiced_at: string | null;
   total_paid: number;
   remaining_balance: number;
   language: QuotationLanguage;

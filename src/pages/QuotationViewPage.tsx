@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import type { Quotation, Room, Device, Payment, PaymentMethod, QuotationLanguage, QuotationVersion, ClientInfo, QuotationStatus, QuotationStatusAudit } from '@/types/types';
 import { STATUS_TRANSITIONS, isConvertedInvoice } from '@/types/types';
+import { invoiceDateFor } from '@/utils/invoiceDate';
 import { Loader2, ArrowLeft, FileText, Home, Package, Calendar, CheckCircle2, DollarSign, FileCheck, Edit2, Trash2, RotateCcw, Languages, History, Eye, Printer, FileDown, AlertTriangle, XCircle, User, Save, Check, TrendingUp, ChevronDown, ClipboardList } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useDevicePriceStatus } from '@/hooks/useDevicePriceStatus';
@@ -346,6 +347,7 @@ export default function QuotationViewPage() {
         warrantyEndDate: quotation.warranty_end_date,
         isInvoice: isConvertedInvoice(quotation),
         invoiceNumber: quotation.invoice_number,
+        invoiceDate: invoiceDateFor(quotation, payments),
         categoryLabels
       });
       toast({

@@ -9,7 +9,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import type { Quotation, QuotationStatus } from '@/types/types';
 import { ALL_STATUSES, INVOICE_STATUSES, STATUS_TRANSITIONS, isConvertedInvoice } from '@/types/types';
-import { Loader2, FileText, Trash2, Eye, Pencil, Save, Check, X, BarChart3, ChevronDown, Filter, SortAsc, SortDesc, CheckSquare, Square, Receipt } from 'lucide-react';
+import { invoiceDateFor } from '@/utils/invoiceDate';
+import { Loader2, FileText, Trash2, Eye, Pencil, Save, Check, X, BarChart3, ChevronDown, Filter, SortAsc, SortDesc, CheckSquare, Square, Receipt, Printer } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
@@ -122,6 +123,7 @@ export default function QuotationsPage() {
         warrantyEndDate: fullQuotation.warranty_end_date,
         isInvoice: isConvertedInvoice(fullQuotation),
         invoiceNumber: fullQuotation.invoice_number,
+        invoiceDate: invoiceDateFor(fullQuotation, payments),
         categoryLabels,
         openInNewTab: true,
         targetWindow: pdfWindow,
@@ -695,16 +697,29 @@ export default function QuotationsPage() {
                       <Eye className="h-4 w-4 mr-2" />
                       View
                     </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleViewPDF(quotation)}
-                      className="flex-shrink-0"
-                      title={isConvertedInvoice(quotation) ? 'View invoice PDF' : 'View quotation PDF'}
-                      aria-label={`View PDF for ${quotation.project_code}`}
-                    >
-                      <FileText className="h-4 w-4" />
-                    </Button>
+                    {isConvertedInvoice(quotation) ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleViewPDF(quotation)}
+                        className="flex-shrink-0"
+                        title="Print this invoice"
+                      >
+                        <Printer className="h-4 w-4 mr-2" />
+                        Print Invoice
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleViewPDF(quotation)}
+                        className="flex-shrink-0"
+                        title="View quotation PDF"
+                        aria-label={`View PDF for ${quotation.project_code}`}
+                      >
+                        <FileText className="h-4 w-4" />
+                      </Button>
+                    )}
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
                         <Button variant="outline" size="sm" className="flex-shrink-0">
