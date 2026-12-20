@@ -371,6 +371,7 @@ export default function QuotationSummary({
         totalPaid: editingQuotation?.total_paid || 0,
         remainingBalance: editingQuotation?.remaining_balance || 0,
         approvalDate: editingQuotation?.approval_date,
+        installationDate: editingQuotation?.installation_date,
         warrantyStartDate: editingQuotation?.warranty_start_date,
         warrantyEndDate: editingQuotation?.warranty_end_date,
         payments: [],

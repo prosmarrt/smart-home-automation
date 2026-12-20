@@ -129,6 +129,7 @@ export default function QuotationsPage() {
         remainingBalance: fullQuotation.remaining_balance,
         payments,
         approvalDate: fullQuotation.approval_date,
+        installationDate: fullQuotation.installation_date,
         warrantyStartDate: fullQuotation.warranty_start_date,
         warrantyEndDate: fullQuotation.warranty_end_date,
         isInvoice: true,

@@ -340,6 +340,7 @@ export default function QuotationViewPage() {
         currentVersion: quotation.current_version,
         payments: payments,
         approvalDate: quotation.approval_date,
+        installationDate: quotation.installation_date,
         warrantyStartDate: quotation.warranty_start_date,
         warrantyEndDate: quotation.warranty_end_date,
         isInvoice: quotation.is_invoice,
@@ -800,6 +801,15 @@ export default function QuotationViewPage() {
 
   const handleConvertToInvoice = async () => {
     if (!id || !quotation) return;
+
+    if (!quotation.installation_date) {
+      toast({
+        title: 'Cannot Convert',
+        description: 'Set the installation date first (Overview tab, Installation & Warranty). The 18-month warranty is calculated from it, and once the invoice is frozen the date cannot be edited.',
+        variant: 'destructive',
+      });
+      return;
+    }
 
     if (quotation.remaining_balance !== 0) {
       toast({

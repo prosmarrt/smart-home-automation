@@ -113,6 +113,8 @@ export interface PDFExportOptions {
   approvalDate?: string | null;
   warrantyStartDate?: string | null;
   warrantyEndDate?: string | null;
+  /** The date the work was installed; the warranty runs from it. Printed next to the guarantee period. */
+  installationDate?: string | null;
   includeSmartSystemsLogo?: boolean;
   isInvoice?: boolean;
   /** Printed on the invoice under the client details. */
@@ -436,6 +438,7 @@ export async function exportToPDF({
   approvalDate = null,
   warrantyStartDate = null,
   warrantyEndDate = null,
+  installationDate = null,
   includeSmartSystemsLogo = true,
   isInvoice = false,
   invoiceNumber = null,
@@ -1055,6 +1058,14 @@ export async function exportToPDF({
     yPosition += 6;
   }
   
+  // The installation date itself, so the client document says when the warranty starts.
+  if (installationDate) {
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Installation Date: ${formatDate(installationDate)}`, 15, yPosition);
+    yPosition += 6;
+  }
+
   if (warrantyStartDate || warrantyEndDate) {
     doc.setFontSize(10);
     doc.setFont('helvetica', 'bold');
@@ -1085,31 +1096,35 @@ export async function exportToPDF({
   
   doc.setTextColor(0, 0, 0); // Reset to black
   
-  // Payment Conditions
-  doc.setFontSize(12);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Payment Conditions:', 15, yPosition);
-  yPosition += 8;
-  
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-  const paymentConditions = 'If order is cancelled by the customer where return is not possible, then cancellation Fees will be calculated at 70% from the total PO Value, otherwise shipping and handling fees will be deducted from downpayment and the balance will be refunded to the customer.';
-  const paymentLines = doc.splitTextToSize(paymentConditions, pageWidth - 30);
-  doc.text(paymentLines, 15, yPosition);
-  yPosition += paymentLines.length * 6 + 8;
-  
-  // Payment Terms
-  doc.setFontSize(12);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Payment Terms:', 15, yPosition);
-  yPosition += 8;
-  
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-  doc.text('• 70% in advance payable in Cash with PO', 20, yPosition);
-  yPosition += 6;
-  doc.text('• 30% After delivery and Installation', 20, yPosition);
-  yPosition += 10;
+  // Payment terms belong to the offer, not to the bill: an invoice has already been paid or is due,
+  // so the 70/30 split and the 70% cancellation condition are printed on quotations only.
+  if (!isInvoice) {
+    // Payment Conditions
+    doc.setFontSize(12);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Payment Conditions:', 15, yPosition);
+    yPosition += 8;
+
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    const paymentConditions = 'If order is cancelled by the customer where return is not possible, then cancellation Fees will be calculated at 70% from the total PO Value, otherwise shipping and handling fees will be deducted from downpayment and the balance will be refunded to the customer.';
+    const paymentLines = doc.splitTextToSize(paymentConditions, pageWidth - 30);
+    doc.text(paymentLines, 15, yPosition);
+    yPosition += paymentLines.length * 6 + 8;
+
+    // Payment Terms
+    doc.setFontSize(12);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Payment Terms:', 15, yPosition);
+    yPosition += 8;
+
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    doc.text('• 70% in advance payable in Cash with PO', 20, yPosition);
+    yPosition += 6;
+    doc.text('• 30% After delivery and Installation', 20, yPosition);
+    yPosition += 10;
+  }
   
   // Offer Validity - the same clause as the Brief Quotation, both taken from quotationNote.ts
   doc.setFontSize(12);
