@@ -817,6 +817,10 @@ export default function QuotationViewPage() {
       // the client holds can never move again. Reopening it is a separate, deliberate admin action.
       await quotationsApi.setEditable(id, false);
 
+      // An invoice reads Invoiced, whatever was paid on it before conversion. How much has been paid is
+      // carried by the paid and outstanding figures, not by the status.
+      await quotationsApi.updateStatus(id, 'Invoiced');
+
       toast({
         title: 'Success',
         description: `Converted to Invoice: ${invoiceNumber}. The invoice is now locked and cannot be edited.`,
@@ -944,8 +948,8 @@ export default function QuotationViewPage() {
     'Approved':       ['Invoiced', 'Partially Paid', 'Pipeline', 'Declined'],
     'Pipeline':       ['Approved', 'Invoiced', 'Partially Paid', 'Declined'],
     'Declined':       ['Approved', 'Pipeline'],
-    'Invoiced':       ['Fully Paid', 'Partially Paid'],
-    'Partially Paid': ['Invoiced', 'Fully Paid'],
+    'Invoiced':       ['Partially Paid'],
+    'Partially Paid': ['Invoiced'],
     'Fully Paid':     [],
   };
 
@@ -1206,7 +1210,7 @@ export default function QuotationViewPage() {
                     <span className="text-destructive font-semibold">exclude it from all financial calculations and revenue reports.</span>
                   </span>
                   <span className="block text-sm">
-                    Only <strong>Invoiced</strong>, <strong>Partially Paid</strong> or <strong>Fully Paid</strong> quotations count toward revenue. You can revert this change later if needed.
+                    Only <strong>Invoiced</strong> and <strong>Partially Paid</strong> quotations count toward revenue. You can revert this change later if needed.
                   </span>
                 </AlertDialogDescription>
               </AlertDialogHeader>

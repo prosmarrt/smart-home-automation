@@ -101,6 +101,9 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
         return (a.created_at ?? '').localeCompare(b.created_at ?? '');
       });
 
+    const invoicesValue = invoices.reduce((sum, q) => sum + Number(q.total_amount ?? 0), 0);
+    const invoicesPaid  = invoices.reduce((sum, q) => sum + Number(q.total_paid ?? 0), 0);
+
     const invoicedFees  = feesFor(invoiced);
     const partialFees   = feesFor(partiallyPaid);
     const fullyPaidFees = feesFor(fullyPaid);
@@ -127,7 +130,7 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
 
     return {
       invoiced, partiallyPaid, fullyPaid, pipeline, declined, approved, draft,
-      invoices,
+      invoices, invoicesValue, invoicesPaid,
       revenueQuotations, expired, postDraft, converted,
       totalRevenue, totalCost, grossProfit,
       invoicedFees, partialFees, fullyPaidFees, combinedFees,
@@ -153,9 +156,11 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
       bg: 'bg-blue-50 dark:bg-blue-950/30',
     },
     {
-      title: 'Fully Paid Revenue',
-      value: `EGP ${fmt(stats.fullyPaidFees.revenue)}`,
-      sub: `${stats.fullyPaid.length} quotation${stats.fullyPaid.length !== 1 ? 's' : ''}`,
+      // Money actually collected on the invoice book. Payment never changes a status any more: a
+      // converted invoice reads Invoiced, and how much has been paid lives here and in the card below.
+      title: 'Paid on Invoices',
+      value: `EGP ${fmt(stats.invoicesPaid)}`,
+      sub: `of EGP ${fmt(stats.invoicesValue)} invoiced`,
       icon: FileCheck2,
       color: 'text-teal-600',
       bg: 'bg-teal-50 dark:bg-teal-950/30',
@@ -234,7 +239,7 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
       {/* ── Revenue note ──────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 px-4 py-3 text-xs text-blue-800 dark:text-blue-300">
         <strong>Financial Calculation Rule:</strong> Revenue figures include every issued invoice —{' '}
-        <strong>Invoiced</strong>, <strong>Partially Paid</strong> and <strong>Fully Paid</strong>.{' '}
+        <strong>Invoiced</strong> and <strong>Partially Paid</strong>. A converted invoice reads Invoiced whatever has been paid on it; a Partially Paid quotation is a deposit taken before conversion.{' '}
         <strong>Approved</strong> (pricing confirmed, not yet invoiced),{' '}
         <strong>Pipeline</strong> (in progress, changed from Approved), and{' '}
         <strong>Declined</strong> (rejected) are excluded from all revenue reporting.
@@ -434,7 +439,6 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
                   {[
                     { label: 'Invoiced',       fees: stats.invoicedFees,   status: 'Invoiced' },
                     { label: 'Partially Paid', fees: stats.partialFees,    status: 'Partially Paid' },
-                    { label: 'Fully Paid',     fees: stats.fullyPaidFees,  status: 'Fully Paid' },
                   ].map(row => (
                     <tr key={row.label} className="hover:bg-muted/40">
                       <td className="py-2 pr-4"><StatusBadge status={row.status} /></td>

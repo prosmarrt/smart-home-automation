@@ -35,8 +35,8 @@ const STATUS_TRANSITIONS: Record<QuotationStatus, QuotationStatus[]> = {
   'Approved':       ['Invoiced', 'Partially Paid', 'Pipeline', 'Declined'],
   'Pipeline':       ['Approved', 'Invoiced', 'Partially Paid', 'Declined'],
   'Declined':       ['Approved', 'Pipeline'],
-  'Invoiced':       ['Fully Paid', 'Partially Paid'],
-  'Partially Paid': ['Invoiced', 'Fully Paid'],
+  'Invoiced':       ['Partially Paid'],
+  'Partially Paid': ['Invoiced'],
   'Fully Paid':     [],
 };
 
@@ -349,7 +349,7 @@ export default function QuotationsPage() {
                 <span className="text-destructive font-semibold">permanently exclude it from all financial calculations and revenue reports.</span>
               </span>
               <span className="block text-sm">
-                Only quotations in <strong>Invoiced</strong>, <strong>Partially Paid</strong> or <strong>Fully Paid</strong> status are included in revenue. This action is reversible — you can move the quotation back to Approved if needed.
+                Only quotations in <strong>Invoiced</strong> or <strong>Partially Paid</strong> status are included in revenue. This action is reversible — you can move the quotation back to Approved if needed.
               </span>
             </AlertDialogDescription>
           </AlertDialogHeader>
