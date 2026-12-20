@@ -1103,7 +1103,9 @@ export default function QuotationViewPage() {
 
   const rooms = quotation.rooms_data as Room[];
   const devices = quotation.devices_data as Device[];
-  const isReadOnly = quotation.is_invoice;
+  // Only a converted invoice (status Invoiced, locked) is read-only. Partially Paid stays editable:
+  // the deposit is taken, the work is not installed and nothing has been converted yet.
+  const isReadOnly = quotation.status === 'Invoiced' && quotation.is_editable === false;
 
   return (
     <div className="container mx-auto p-6 max-w-7xl">
@@ -1121,7 +1123,7 @@ export default function QuotationViewPage() {
         </div>
         
         <div className="flex gap-2">
-          {isAdminUser && !quotation.is_editable && (
+          {isAdminUser && quotation.status === 'Invoiced' && quotation.is_editable === false && (
             <Button variant="outline" onClick={() => setShowReopenDialog(true)}>
               <Edit2 className="h-4 w-4 mr-2" />
               Reopen invoice (admin)

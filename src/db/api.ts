@@ -980,8 +980,10 @@ export const quotationsApi = {
     // wants belongs to a new quotation, not to the invoice the client already holds. This is the one
     // gate every save path goes through (the builder, the summary, the list's inline client edit), so
     // an invoice cannot be edited by accident from any of them.
+    // Only a row he actually converted is frozen: status Invoiced, locked. A Partially Paid row is a
+    // deposit taken before the work is installed - it may carry an invoice number and still be edited.
     const issuedInvoice = currentQuotation
-      && (currentQuotation.is_invoice === true || !!currentQuotation.invoice_number)
+      && currentQuotation.status === 'Invoiced'
       && currentQuotation.is_editable === false;
     if (issuedInvoice) {
       const frozen = [
