@@ -1,7 +1,7 @@
 import { typeSuffix } from '@/utils/deviceTypeText';
 import type * as XLSX from 'xlsx-js-style';
 import type { Quotation, Device, Room, Payment } from '@/types/types';
-import { isInvoiceQuotation } from '@/types/types';
+import { isConvertedInvoice } from '@/types/types';
 import { isInstallationOnly, INSTALLATION_ONLY_TEXT, directInstallationPrice } from '@/utils/installationShare';
 import { groupDevicesByRoom } from '@/utils/roomGroups';
 
@@ -163,7 +163,7 @@ export async function exportQuotationToExcel(quotation: Quotation, payments: Pay
     ['Project Code', quotation.project_code],
     ['Version', `V${quotation.current_version}`],
     ['Status', quotation.status],
-    ['Type', isInvoiceQuotation(quotation) ? 'Invoice' : 'Quotation'],
+    ['Type', isConvertedInvoice(quotation) ? 'Invoice' : 'Quotation'],
     ['Language', quotation.language === 'ar' ? 'Arabic' : 'English'],
     ['', ''],
     ['CLIENT INFORMATION', ''],
@@ -350,7 +350,7 @@ export function exportQuotationToCSV(quotation: Quotation, payments: Payment[] =
   csvContent += `Project Code,${quotation.project_code}\n`;
   csvContent += `Version,V${quotation.current_version}\n`;
   csvContent += `Status,${quotation.status}\n`;
-  csvContent += `Type,${isInvoiceQuotation(quotation) ? 'Invoice' : 'Quotation'}\n`;
+  csvContent += `Type,${isConvertedInvoice(quotation) ? 'Invoice' : 'Quotation'}\n`;
   csvContent += '\n';
 
   csvContent += 'CLIENT INFORMATION\n';

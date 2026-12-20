@@ -14,7 +14,7 @@ import { withDeviceBrand } from '@/utils/brands';
 import { supabase } from '@/db/supabase';
 import { getUserId } from '@/db/api';
 import type { Room, Device, ClientInfo, Quotation } from '@/types/types';
-import { isInvoiceQuotation } from '@/types/types';
+import { isConvertedInvoice } from '@/types/types';
 import type { ClientInfoSectionRef } from './ClientInfoSection';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 import { typeLabel } from '@/hooks/useDeviceTypes';
@@ -376,7 +376,7 @@ export default function QuotationSummary({
         warrantyStartDate: editingQuotation?.warranty_start_date,
         warrantyEndDate: editingQuotation?.warranty_end_date,
         payments: [],
-        isInvoice: editingQuotation ? isInvoiceQuotation(editingQuotation) : false,
+        isInvoice: editingQuotation ? isConvertedInvoice(editingQuotation) : false,
         invoiceNumber: editingQuotation?.invoice_number ?? null,
         categoryLabels
       });

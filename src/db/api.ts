@@ -1,6 +1,5 @@
 import { supabase } from './supabase';
 import type { Room, Device, ClientInfo, DevicePrice, DeviceCategory, Protocol, SwitchGang, IntercomType, VATSettings, Quotation, QuotationVersion, Profile, CommissioningInstallation, Payment, PaymentMethod, DeviceTemplate } from '@/types/types';
-import { isInvoiceQuotation } from '@/types/types';
 import { priceHistoryApi } from './priceHistoryApi';
 import { priceApprovalsApi } from './priceApprovalsApi';
 import { withRetry, isTransientError } from '@/utils/retry';

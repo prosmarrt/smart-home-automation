@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import type { Quotation, QuotationStatus } from '@/types/types';
-import { ALL_STATUSES, INVOICE_STATUSES, STATUS_TRANSITIONS, isInvoiceQuotation } from '@/types/types';
+import { ALL_STATUSES, INVOICE_STATUSES, STATUS_TRANSITIONS, isConvertedInvoice } from '@/types/types';
 import { Loader2, FileText, Trash2, Eye, Pencil, Save, Check, X, BarChart3, ChevronDown, Filter, SortAsc, SortDesc, CheckSquare, Square, Receipt } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -77,7 +77,7 @@ export default function QuotationsPage() {
     }
   };
 
-  const handleViewInvoicePDF = async (quotation: Quotation) => {
+  const handleViewPDF = async (quotation: Quotation) => {
     const pdfWindow = window.open("", "_blank");
     if (!pdfWindow) {
       toast({ title: "PDF failed", description: "Please allow pop-ups for this site.", variant: "destructive" });
@@ -120,7 +120,7 @@ export default function QuotationsPage() {
         installationDate: fullQuotation.installation_date,
         warrantyStartDate: fullQuotation.warranty_start_date,
         warrantyEndDate: fullQuotation.warranty_end_date,
-        isInvoice: true,
+        isInvoice: isConvertedInvoice(fullQuotation),
         invoiceNumber: fullQuotation.invoice_number,
         categoryLabels,
         openInNewTab: true,
@@ -130,7 +130,7 @@ export default function QuotationsPage() {
       console.error('[InvoicePDF] Failed:', error);
       toast({
         title: 'PDF failed',
-        description: 'Failed to open invoice PDF.',
+        description: 'Failed to open the PDF.',
         variant: 'destructive',
       });
     }
@@ -555,7 +555,7 @@ export default function QuotationsPage() {
                         aria-label={`Select ${quotation.project_code}`}
                       />
                       <h3 className="font-semibold text-base sm:text-lg">
-                        {isInvoiceQuotation(quotation) ? (quotation.invoice_number ?? quotation.project_code) : quotation.project_code}
+                        {isConvertedInvoice(quotation) ? (quotation.invoice_number ?? quotation.project_code) : quotation.project_code}
                       </h3>
                       <Badge variant="outline" className="text-xs">
                         V{quotation.current_version || 1}
@@ -612,7 +612,7 @@ export default function QuotationsPage() {
                         )}
                       </span>
 
-                      {!isInvoiceQuotation(quotation) && (
+                      {!isConvertedInvoice(quotation) && (
                       <Popover
                         open={editingId === quotation.id}
                         onOpenChange={(open) => { if (!open) closeEdit(); }}
@@ -689,13 +689,21 @@ export default function QuotationsPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => isInvoiceQuotation(quotation)
-                        ? handleViewInvoicePDF(quotation)
-                        : navigate(`/quotation/${quotation.id}`)}
+                      onClick={() => navigate(`/quotation/${quotation.id}`)}
                       className="flex-1 sm:flex-none"
                     >
                       <Eye className="h-4 w-4 mr-2" />
-                      {isInvoiceQuotation(quotation) ? 'View PDF' : 'View'}
+                      View
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleViewPDF(quotation)}
+                      className="flex-shrink-0"
+                      title={isConvertedInvoice(quotation) ? 'View invoice PDF' : 'View quotation PDF'}
+                      aria-label={`View PDF for ${quotation.project_code}`}
+                    >
+                      <FileText className="h-4 w-4" />
                     </Button>
                     <AlertDialog>
                       <AlertDialogTrigger asChild>

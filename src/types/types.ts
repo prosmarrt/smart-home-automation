@@ -298,6 +298,22 @@ export function isInvoiceQuotation(q: {
 }
 
 /**
+ * Whether a quotation has actually been converted into an invoice: it carries the flag, an invoice
+ * number, or reads Invoiced. A Partially Paid quotation is a deposit taken before conversion, so it
+ * is NOT one of these; it stays an editable quotation.
+ *
+ * Use this one for behaviour (which page a row opens, whether editing is locked, whether a PDF prints
+ * as an invoice). Use isInvoiceQuotation for which records the invoice list shows.
+ */
+export function isConvertedInvoice(q: {
+  is_invoice?: boolean | null;
+  invoice_number?: string | null;
+  status: QuotationStatus;
+}): boolean {
+  return q.is_invoice === true || !!q.invoice_number || q.status === 'Invoiced';
+}
+
+/**
  * Revenue-eligible statuses: only these are included in financial calculations.
  * - Invoiced / Partially Paid / Fully Paid: an invoice has been issued, so the
  *   money is revenue. Fully Paid used to be missing here, which dropped every
