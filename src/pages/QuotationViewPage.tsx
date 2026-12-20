@@ -802,15 +802,6 @@ export default function QuotationViewPage() {
   const handleConvertToInvoice = async () => {
     if (!id || !quotation) return;
 
-    if (!quotation.installation_date) {
-      toast({
-        title: 'Cannot Convert',
-        description: 'Set the installation date first (Overview tab, Installation & Warranty). The 18-month warranty is calculated from it, and once the invoice is frozen the date cannot be edited.',
-        variant: 'destructive',
-      });
-      return;
-    }
-
     if (quotation.remaining_balance !== 0) {
       toast({
         title: 'Cannot Convert',
