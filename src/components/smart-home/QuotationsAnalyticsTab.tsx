@@ -1,14 +1,14 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Quotation } from '@/types/types';
-import { REVENUE_STATUSES } from '@/types/types';
+import { REVENUE_STATUSES, isInvoiceQuotation } from '@/types/types';
 import { expensesApi } from '@/db/api';
 import { exportAnalyticsToExcel, exportFullFinancialReportToExcel } from '@/utils/excelExportLazy';
 import MonthlyFinancialsCard from './MonthlyFinancialsCard';
 import TechnicianLabourCard from './TechnicianLabourCard';
 import { StatusBadge } from './StatusBadge';
 import { useQuotationLabour } from '@/hooks/useQuotationLabour';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
   FileCheck2,
@@ -87,12 +87,19 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
       revenue:       list.reduce((s, q) => s + (q.total_amount ?? 0), 0),
     });
 
-    // Every quotation that has been converted to an invoice, in invoice-number
-    // order: this is the invoice list, and it does not care how much has been
-    // paid. A fully paid invoice is still an invoice.
+    // Every invoice in the book, in invoice-number order: the flag, a number, or an
+    // invoiced status all count, so an invoice cannot fall out of the list again. Each
+    // one is counted once, at its invoice value; what has been paid is shown beside it.
     const invoices = quotations
-      .filter(q => q.is_invoice)
-      .sort((a, b) => (a.invoice_number ?? '').localeCompare(b.invoice_number ?? '', undefined, { numeric: true }));
+      .filter(isInvoiceQuotation)
+      .sort((a, b) => {
+        const an = a.invoice_number ?? '';
+        const bn = b.invoice_number ?? '';
+        if (an && bn) return an.localeCompare(bn, undefined, { numeric: true });
+        if (an) return -1;
+        if (bn) return 1;
+        return (a.created_at ?? '').localeCompare(b.created_at ?? '');
+      });
 
     const invoicedFees  = feesFor(invoiced);
     const partialFees   = feesFor(partiallyPaid);
@@ -457,23 +464,15 @@ export default function QuotationsAnalyticsTab({ quotations, totalExpenses = 0 }
         </Card>
       </div>
 
-      {/* ── Invoice list: every converted invoice, whatever has been paid ─── */}
+      {/* ── Invoice list: every invoice in the book, counted once ─────────── */}
       {stats.invoices.length > 0 && (
         <QuotationDetailTable
           title={<><FileCheck2 className="h-4 w-4 text-emerald-600" />Invoices ({stats.invoices.length})</>}
+          note="Every invoice, whatever has been paid on it. The total is the invoice value; Paid and Outstanding are beside it so cash received is never hidden. A row with no invoice number was marked invoiced before numbering existed — open it and set its status to give it a number."
           quotations={stats.invoices}
           navigate={navigate}
           totalLabel="All invoices"
-        />
-      )}
-
-      {/* ── Partially Paid detail (quotations with a payment, not yet invoiced) ── */}
-      {stats.partiallyPaid.some(q => !q.is_invoice) && (
-        <QuotationDetailTable
-          title={<><CreditCard className="h-4 w-4 text-blue-600" />Partially Paid, Not Yet Invoiced ({stats.partiallyPaid.filter(q => !q.is_invoice).length})</>}
-          quotations={stats.partiallyPaid.filter(q => !q.is_invoice)}
-          navigate={navigate}
-          highlightColor="text-blue-700 dark:text-blue-400"
+          invoiceColumns
         />
       )}
 
@@ -629,6 +628,8 @@ function QuotationDetailTable({
   navigate,
   highlightColor = 'text-emerald-700 dark:text-emerald-400',
   totalLabel,
+  note,
+  invoiceColumns = false,
 }: {
   title: React.ReactNode;
   quotations: Quotation[];
@@ -636,14 +637,24 @@ function QuotationDetailTable({
   highlightColor?: string;
   /** When set, the table ends with a total of every row, labelled with this. */
   totalLabel?: string;
+  note?: string;
+  /** Show Paid and Outstanding beside the invoice value. */
+  invoiceColumns?: boolean;
 }) {
   return (
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="text-sm flex items-center gap-2">{title}</CardTitle>
+        {note && <CardDescription className="text-xs">{note}</CardDescription>}
       </CardHeader>
       <CardContent>
-        <QuotationTable quotations={quotations} navigate={navigate} amountClass={highlightColor} totalLabel={totalLabel} />
+        <QuotationTable
+          quotations={quotations}
+          navigate={navigate}
+          amountClass={highlightColor}
+          totalLabel={totalLabel}
+          invoiceColumns={invoiceColumns}
+        />
       </CardContent>
     </Card>
   );
@@ -655,13 +666,18 @@ function QuotationTable({
   amountClass = 'text-foreground',
   showAge = false,
   totalLabel,
+  invoiceColumns = false,
 }: {
   quotations: Quotation[];
   navigate: (path: string) => void;
   amountClass?: string;
   showAge?: boolean;
   totalLabel?: string;
+  invoiceColumns?: boolean;
 }) {
+  const paidOf = (q: Quotation) => Number(q.total_paid ?? 0);
+  const invoicedTotal = quotations.reduce((sum, q) => sum + Number(q.total_amount ?? 0), 0);
+  const paidTotal = quotations.reduce((sum, q) => sum + paidOf(q), 0);
   function ageSince(iso: string): string {
     const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
     if (days < 1) return 'today';
@@ -681,7 +697,9 @@ function QuotationTable({
             <th className="text-left py-2 pr-3 text-muted-foreground font-medium">Client</th>
             <th className="text-left py-2 pr-3 text-muted-foreground font-medium">Status</th>
             {showAge && <th className="text-left py-2 pr-3 text-muted-foreground font-medium">Age</th>}
-            <th className="text-right py-2 pr-3 text-muted-foreground font-medium">Total</th>
+            {invoiceColumns && <th className="text-right py-2 pr-3 text-muted-foreground font-medium">Paid</th>}
+            {invoiceColumns && <th className="text-right py-2 pr-3 text-muted-foreground font-medium">Outstanding</th>}
+            <th className="text-right py-2 pr-3 text-muted-foreground font-medium">{invoiceColumns ? 'Invoice value' : 'Total'}</th>
             <th className="text-right py-2 text-muted-foreground font-medium"></th>
           </tr>
         </thead>
@@ -689,12 +707,29 @@ function QuotationTable({
           {quotations.map((q, i) => (
             <tr key={q.id} className="hover:bg-muted/40">
               <td className="py-2 pr-3 text-muted-foreground">{i + 1}</td>
-              <td className="py-2 pr-3 font-medium">{q.is_invoice ? q.invoice_number : q.project_code}</td>
+              <td className="py-2 pr-3 font-medium">
+                {q.invoice_number || q.project_code}
+                {invoiceColumns && (
+                  q.invoice_number ? (
+                    <div className="text-[10px] font-normal text-muted-foreground">{q.project_code}</div>
+                  ) : (
+                    <div className="text-[10px] font-normal text-amber-700 dark:text-amber-400">no invoice number</div>
+                  )
+                )}
+              </td>
               <td className="py-2 pr-3 text-muted-foreground">{q.client_name || '—'}</td>
               <td className="py-2 pr-3"><StatusBadge status={q.status} /></td>
               {showAge && (
                 <td className="py-2 pr-3 text-muted-foreground">
                   {ageSince(q.created_at)}
+                </td>
+              )}
+              {invoiceColumns && (
+                <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground">EGP {fmt(paidOf(q))}</td>
+              )}
+              {invoiceColumns && (
+                <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground">
+                  EGP {fmt(Number(q.total_amount ?? 0) - paidOf(q))}
                 </td>
               )}
               <td className={`py-2 pr-3 text-right font-medium ${amountClass}`}>EGP {fmt(q.total_amount)}</td>
@@ -712,8 +747,14 @@ function QuotationTable({
               <td className="py-2 pr-3 text-xs" colSpan={showAge ? 5 : 4}>
                 {totalLabel} ({quotations.length})
               </td>
+              {invoiceColumns && (
+                <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground">EGP {fmt(paidTotal)}</td>
+              )}
+              {invoiceColumns && (
+                <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground">EGP {fmt(invoicedTotal - paidTotal)}</td>
+              )}
               <td className={`py-2 pr-3 text-right tabular-nums ${amountClass}`}>
-                EGP {fmt(quotations.reduce((sum, q) => sum + (q.total_amount ?? 0), 0))}
+                EGP {fmt(invoicedTotal)}
               </td>
               <td />
             </tr>

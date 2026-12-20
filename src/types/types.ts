@@ -286,6 +286,20 @@ export type QuotationStatus = 'Draft' | 'Approved' | 'Pipeline' | 'Declined' | '
 export const INVOICE_STATUSES: QuotationStatus[] = ['Invoiced', 'Partially Paid', 'Fully Paid'];
 
 /**
+ * Whether a quotation is an invoice. Three ways in, because the data holds all three:
+ * the is_invoice flag, an invoice number, or a status that only an invoice reaches.
+ * A quotation that was marked Partially Paid before the flag existed has neither the
+ * flag nor a number, and it still belongs in the invoice list.
+ */
+export function isInvoiceQuotation(q: {
+  is_invoice?: boolean | null;
+  invoice_number?: string | null;
+  status: QuotationStatus;
+}): boolean {
+  return q.is_invoice === true || !!q.invoice_number || INVOICE_STATUSES.includes(q.status);
+}
+
+/**
  * Revenue-eligible statuses: only these are included in financial calculations.
  * - Invoiced / Partially Paid / Fully Paid: an invoice has been issued, so the
  *   money is revenue. Fully Paid used to be missing here, which dropped every
