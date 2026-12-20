@@ -7,3 +7,7 @@ export const formatEGP = (amount: number): string =>
 
 export const formatAmount2 = (n: number): string =>
   n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// The screens print whole pounds with no decimals; the PDF and Excel cells print two.
+export const formatEGP0 = (amount: number): string =>
+  new Intl.NumberFormat('en-EG', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);

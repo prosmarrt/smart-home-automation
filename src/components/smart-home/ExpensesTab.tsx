@@ -5,6 +5,7 @@ import type { Expense, ExpenseCategory } from '@/db/api';
 import MonthlyExpensesChart from '@/components/smart-home/MonthlyExpensesChart';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { formatEGP0 } from '@/utils/money';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
@@ -25,9 +26,7 @@ import {
   TrendingDown, Receipt, ChevronDown, ChevronUp, X,
 } from 'lucide-react';
 
-function fmt(n: number) {
-  return new Intl.NumberFormat('en-EG', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n);
-}
+const fmt = formatEGP0;
 
 // ── Default categories for quick reference ────────────────────────────────
 const DEFAULT_CATEGORY_NAMES = [

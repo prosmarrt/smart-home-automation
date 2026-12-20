@@ -308,6 +308,20 @@ export function isInvoiceQuotation(q: {
  */
 export const REVENUE_STATUSES: QuotationStatus[] = INVOICE_STATUSES;
 
+/** Every status a quotation can hold, in the order the app lists them. */
+export const ALL_STATUSES: QuotationStatus[] = ['Draft', 'Approved', 'Pipeline', 'Declined', 'Invoiced', 'Partially Paid', 'Fully Paid'];
+
+/** Which status a quotation may be moved to from each status. */
+export const STATUS_TRANSITIONS: Record<QuotationStatus, QuotationStatus[]> = {
+  'Draft':          ['Approved'],
+  'Approved':       ['Invoiced', 'Partially Paid', 'Pipeline', 'Declined'],
+  'Pipeline':       ['Approved', 'Invoiced', 'Partially Paid', 'Declined'],
+  'Declined':       ['Approved', 'Pipeline'],
+  'Invoiced':       ['Partially Paid'],
+  'Partially Paid': ['Invoiced'],
+  'Fully Paid':     [],
+};
+
 /** Statuses that originate from an Approved quotation and affect revenue exclusion */
 export const APPROVED_OUTCOMES: QuotationStatus[] = ['Pipeline', 'Declined'];
 

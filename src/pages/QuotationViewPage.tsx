@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import type { Quotation, Room, Device, Payment, PaymentMethod, QuotationLanguage, QuotationVersion, ClientInfo, QuotationStatus, QuotationStatusAudit } from '@/types/types';
+import { STATUS_TRANSITIONS } from '@/types/types';
 import { Loader2, ArrowLeft, FileText, Home, Package, Calendar, CheckCircle2, DollarSign, FileCheck, Edit2, Trash2, RotateCcw, Languages, History, Eye, Printer, FileDown, AlertTriangle, XCircle, User, Save, Check, TrendingUp, ChevronDown, ClipboardList } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useDevicePriceStatus } from '@/hooks/useDevicePriceStatus';
@@ -954,16 +955,6 @@ export default function QuotationViewPage() {
     setEditingDeviceId(null);
   };
 
-
-  const STATUS_TRANSITIONS: Record<QuotationStatus, QuotationStatus[]> = {
-    'Draft':          ['Approved'],
-    'Approved':       ['Invoiced', 'Partially Paid', 'Pipeline', 'Declined'],
-    'Pipeline':       ['Approved', 'Invoiced', 'Partially Paid', 'Declined'],
-    'Declined':       ['Approved', 'Pipeline'],
-    'Invoiced':       ['Partially Paid'],
-    'Partially Paid': ['Invoiced'],
-    'Fully Paid':     [],
-  };
 
   // Pending status change awaiting pipeline/decline confirmation
   const [pendingViewChange, setPendingViewChange] = useState<QuotationStatus | null>(null);

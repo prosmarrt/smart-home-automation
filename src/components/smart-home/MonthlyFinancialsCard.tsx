@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarRange, Download, Loader2 } from 'lucide-react';
 import type { Quotation } from '@/types/types';
+import { formatEGP0 } from '@/utils/money';
 import { hasLabour, summariseJob, type LabourStore } from '@/utils/technicianLabour';
 import { expensesApi, quotationStatusAuditApi } from '@/db/api';
 import type { Expense } from '@/db/api';
@@ -14,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
-const fmt = (v: number) => new Intl.NumberFormat('en-EG', { maximumFractionDigits: 0 }).format(v);
+const fmt = formatEGP0;
 const dash = (v: number) => (v ? fmt(v) : '-');
 
 export default function MonthlyFinancialsCard({

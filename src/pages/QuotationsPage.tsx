@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import type { Quotation, QuotationStatus } from '@/types/types';
-import { INVOICE_STATUSES } from '@/types/types';
+import { ALL_STATUSES, INVOICE_STATUSES, STATUS_TRANSITIONS } from '@/types/types';
 import { Loader2, FileText, Trash2, Eye, Pencil, Save, Check, X, BarChart3, ChevronDown, Filter, SortAsc, SortDesc, CheckSquare, Square, Receipt } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -27,18 +27,6 @@ import { isAdmin as checkIsAdmin } from '@/db/api';
 import { exportToPDF } from '@/utils/pdfExportLazy';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
 import { formatEGP } from '@/utils/money';
-
-const ALL_STATUSES: QuotationStatus[] = ['Draft', 'Approved', 'Pipeline', 'Declined', 'Invoiced', 'Partially Paid', 'Fully Paid'];
-
-const STATUS_TRANSITIONS: Record<QuotationStatus, QuotationStatus[]> = {
-  'Draft':          ['Approved'],
-  'Approved':       ['Invoiced', 'Partially Paid', 'Pipeline', 'Declined'],
-  'Pipeline':       ['Approved', 'Invoiced', 'Partially Paid', 'Declined'],
-  'Declined':       ['Approved', 'Pipeline'],
-  'Invoiced':       ['Partially Paid'],
-  'Partially Paid': ['Invoiced'],
-  'Fully Paid':     [],
-};
 
 export default function QuotationsPage() {
   const [quotations, setQuotations] = useState<Quotation[]>([]);

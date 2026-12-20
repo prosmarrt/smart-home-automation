@@ -9,6 +9,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { BarChart2, TrendingUp } from 'lucide-react';
+import { formatEGP0 } from '@/utils/money';
 
 // ── Colour palette for categories (cycles if > palette length) ────────────
 const PALETTE = [
@@ -22,9 +23,7 @@ function fmt(n: number) {
   return String(Math.round(n));
 }
 
-function fmtFull(n: number) {
-  return new Intl.NumberFormat('en-EG', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n);
-}
+const fmtFull = formatEGP0;
 
 interface Props {
   expenses: Expense[];

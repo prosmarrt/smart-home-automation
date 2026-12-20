@@ -1,4 +1,5 @@
 import type { Payment, Quotation } from '@/types/types';
+import { formatAmount2 } from '@/utils/money';
 
 const esc = (v: unknown) =>
   String(v ?? '')
@@ -7,8 +8,7 @@ const esc = (v: unknown) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-const money = (n: number) =>
-  `${new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)} EGP`;
+const money = (n: number) => `${formatAmount2(n)} EGP`;
 
 const byOrder = (a: Payment, b: Payment) =>
   new Date(a.created_at).getTime() - new Date(b.created_at).getTime();

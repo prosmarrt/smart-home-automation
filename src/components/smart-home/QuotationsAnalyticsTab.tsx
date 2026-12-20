@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Quotation } from '@/types/types';
 import { REVENUE_STATUSES, isInvoiceQuotation } from '@/types/types';
+import { formatEGP0 } from '@/utils/money';
 import { expensesApi } from '@/db/api';
 import { exportAnalyticsToExcel, exportFullFinancialReportToExcel } from '@/utils/excelExportLazy';
 import MonthlyFinancialsCard from './MonthlyFinancialsCard';
@@ -31,12 +32,7 @@ interface Props {
   totalExpenses?: number;
 }
 
-function fmt(n: number) {
-  return new Intl.NumberFormat('en-EG', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(n);
-}
+const fmt = formatEGP0;
 
 function ageInDays(iso: string) {
   return Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
