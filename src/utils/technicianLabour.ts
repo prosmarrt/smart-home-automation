@@ -9,7 +9,7 @@ import { REVENUE_STATUSES } from '@/types/types';
  * device, a client-facing PDF or any other client document.
  */
 
-export const LABOUR_STORAGE_KEY = 'quotation_labour_cost_v2';
+const LABOUR_STORAGE_KEY = 'quotation_labour_cost_v2';
 
 export interface TechRow {
   id: string;
@@ -57,7 +57,7 @@ export interface LabourStore {
   selectedId?: string;
 }
 
-export interface JobSummary {
+interface JobSummary {
   quotationId: string;
   projectCode: string;
   clientName: string;
@@ -73,7 +73,7 @@ export interface JobSummary {
   marginPct: number;
 }
 
-export interface LabourTotals {
+interface LabourTotals {
   /** Every quotation with labour entered, newest first. */
   jobs: JobSummary[];
   totalInstallationRevenue: number;
@@ -98,7 +98,7 @@ export function emptyJob(): JobLabour {
 }
 
 /** Positive amount from an input string, 0 for anything empty or invalid. */
-export function parseAmount(v: string): number {
+function parseAmount(v: string): number {
   const n = Number.parseFloat(v);
   return Number.isFinite(n) && n > 0 ? n : 0;
 }

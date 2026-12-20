@@ -1,7 +1,7 @@
 import JSZip from 'jszip';
 import { supabase } from '@/db/supabase';
 
-export interface ExportTableResult {
+interface ExportTableResult {
   tableName: string;
   status: 'success' | 'empty' | 'skipped' | 'error';
   count: number;
@@ -26,7 +26,7 @@ export interface DataValidationReport {
   zipFileName: string;
 }
 
-export type BackupProgressCallback = (step: string, percentage: number) => void;
+type BackupProgressCallback = (step: string, percentage: number) => void;
 
 const TABLES_TO_EXPORT = [
   'profiles',

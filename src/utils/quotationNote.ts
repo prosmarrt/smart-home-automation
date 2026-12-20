@@ -4,7 +4,7 @@ import type { jsPDF } from 'jspdf';
  * The preliminary-quotation note printed on every quotation PDF: Arabic first, English directly under it.
  * To change the wording, edit these two strings only - nothing else in the PDF holds this text.
  */
-export const QUOTATION_NOTE_AR =
+const QUOTATION_NOTE_AR =
   'ملاحظة مهمة: هذا العرض مبدئي بناءً على المعاينة التي تمت وقت الزيارة، وقد تزيد الكميات أو تقل وقت التركيب الفعلي، ويتم المحاسبة على ما تم تركيبه.';
 
 /** The validity clause, printed in the Terms & Conditions page under "Offer Validity". */
@@ -14,7 +14,7 @@ export const QUOTATION_NOTE_AR_VALIDITY =
 export const QUOTATION_NOTE_EN_VALIDITY =
   'Offer is valid for 1 week from the above date, subject to price fluctuation.';
 
-export const QUOTATION_NOTE_EN =
+const QUOTATION_NOTE_EN =
   'Important note: this quotation is preliminary and based on the survey carried out during the site visit. Quantities may increase or decrease at actual installation, and billing is for what is actually installed.';
 
 /** The quotation PDFs are laid out in millimetres; font sizes are in points. */
@@ -83,7 +83,7 @@ function arabicLineImage(text: string, widthPt: number, fontSizePt: number, bold
 }
 
 /** Everything the note block needs, measured once, so a caller can check the space before drawing it. */
-export function quotationNoteLayout(doc: jsPDF, pageWidth: number) {
+function quotationNoteLayout(doc: jsPDF, pageWidth: number) {
   const margin = 15;
   const boxW = pageWidth - margin * 2;
   const pad = 6;

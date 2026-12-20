@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { devicePricesApi } from '@/db/api';
 import type { DeviceCategory, Protocol, SwitchGang } from '@/types/types';
 
-export interface PriceOption {
+interface PriceOption {
   category: DeviceCategory;
   protocol?: Protocol | null;
   gang?: SwitchGang | null;

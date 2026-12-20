@@ -1,6 +1,6 @@
 import { Device } from '@/types/types';
 
-export interface QuotationCalculation {
+interface QuotationCalculation {
   devicesSubtotal: number;
   devicesTotal: number;
   devicesWithDistribution: Device[];

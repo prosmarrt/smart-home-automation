@@ -14,7 +14,7 @@ const byOrder = (a: Payment, b: Payment) =>
   new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
 
 /** Receipt (operation) number: project code + sequence of the payment. */
-export function getReceiptNumber(quotation: Quotation, payment: Payment, payments: Payment[]): string {
+function getReceiptNumber(quotation: Quotation, payment: Payment, payments: Payment[]): string {
   const sorted = [...payments].sort(byOrder);
   const idx = sorted.findIndex((p) => p.id === payment.id);
   const seq = String((idx >= 0 ? idx : sorted.length) + 1).padStart(3, '0');

@@ -11,7 +11,7 @@ import type { LabourRecord } from '@/utils/technicianLabour';
 
 const TABLE = 'quotation_labour';
 
-export type QuotationLabourRecord = LabourRecord;
+type QuotationLabourRecord = LabourRecord;
 
 interface QuotationLabourRow {
   quotation_id: string;

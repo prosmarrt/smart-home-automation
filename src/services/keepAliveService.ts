@@ -1,6 +1,6 @@
 import { supabase } from '@/db/supabase';
 
-export type BackendConnectionStatus = 'connected' | 'reconnecting' | 'disconnected';
+type BackendConnectionStatus = 'connected' | 'reconnecting' | 'disconnected';
 
 export interface KeepAliveState {
   status: BackendConnectionStatus;

@@ -8,7 +8,7 @@ import type { DevicePrice } from '@/types/types';
  * uploads created duplicates), and a single-row query then fails and silently returns 0. Here every candidate is
  * scored and the best / newest one wins, so a duplicate can never zero a price.
  */
-export interface PriceSpec {
+interface PriceSpec {
   category: string;
   protocol?: string | null;
   gang?: string | null;
@@ -67,7 +67,7 @@ export function findPrice(rows: DevicePrice[], spec: PriceSpec): number {
 /** Protocols to try, in order, when the exact one has no price (non-switch devices only; reported to the user). */
 const PROTOCOL_ORDER = ['wifi', 'zigbee', 'matter', 'wired', 'lan', 'knx'];
 
-export interface Priced { price: number; note?: 'derived' | 'protocol-fallback' }
+interface Priced { price: number; note?: 'derived' | 'protocol-fallback' }
 
 export function priceWithFallback(rows: DevicePrice[], spec: PriceSpec, allowProtocolFallback: boolean): Priced {
   const exact = findPrice(rows, spec);

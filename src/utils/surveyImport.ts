@@ -8,7 +8,7 @@ import { findNvrPrice } from '@/utils/priceSheetMap';
  * Sheet INFO  : key | value   (format, version, order_no, customer, location, date, notes, smart_style, zigbee_hubs, panels_count)
  * Sheet ITEMS : section | floor | room | item_ar | item_en | qty | unit | catalog_id
  */
-export interface SurveyInfo {
+interface SurveyInfo {
   order_no: string;
   customer: string;
   location: string;
@@ -18,7 +18,7 @@ export interface SurveyInfo {
   zigbee_hubs: number;
   panels_count: number;
 }
-export interface SurveyRow {
+interface SurveyRow {
   section: 'smart_home' | 'cctv' | 'network';
   floor: string;
   room: string;
@@ -27,7 +27,7 @@ export interface SurveyRow {
   qty: number;
   unit: 'pcs' | 'm';
 }
-export interface ParsedSurvey { info: SurveyInfo; rows: SurveyRow[] }
+interface ParsedSurvey { info: SurveyInfo; rows: SurveyRow[] }
 
 const str = (v: unknown) => (v == null ? '' : String(v).trim());
 
@@ -72,7 +72,7 @@ export async function parseSurveyFile(file: File): Promise<ParsedSurvey> {
 
 // ───────────────────────── item name → device ─────────────────────────
 
-export interface DeviceSpec {
+interface DeviceSpec {
   category: DeviceCategory;
   protocol: Protocol | null;
   gang?: SwitchGang;
@@ -159,7 +159,7 @@ const RULES: Rule[] = [
   [/كابل cat6|cat6 cable/, () => ({ category: 'cat6_cable', protocol: null })],
 ];
 
-export function mapRow(r: SurveyRow, info: SurveyInfo): DeviceSpec {
+function mapRow(r: SurveyRow, info: SurveyInfo): DeviceSpec {
   const ctx: Ctx = { info, protocol: STYLE_PROTOCOL[info.smart_style] };
   const text = `${norm(r.item_ar)} | ${norm(r.item_en)}`;
   for (const [re, make] of RULES) {
@@ -173,9 +173,9 @@ export function mapRow(r: SurveyRow, info: SurveyInfo): DeviceSpec {
 }
 
 /** Room key used to group rows: same floor + room name in the same section → one room. */
-export const roomKey = (r: SurveyRow) => `${r.section}|${r.floor}|${r.room}`;
+const roomKey = (r: SurveyRow) => `${r.section}|${r.floor}|${r.room}`;
 const SECTION_LABEL = { smart_home: 'Smart Home', cctv: 'CCTV', network: 'Network' } as const;
-export function roomLabel(r: SurveyRow): string {
+function roomLabel(r: SurveyRow): string {
   const base = r.room || 'Room';
   const withFloor = r.floor ? `${base} (${r.floor})` : base;
   return r.section === 'smart_home' ? withFloor : `${withFloor} — ${SECTION_LABEL[r.section]}`;
@@ -187,9 +187,9 @@ export function roomLabel(r: SurveyRow): string {
 const CAM_MULT: Record<string, number> = { '2mp': 1, '3mp': 1.2, '4mp': 1.5, '6mp': 2 };
 const HDD_DEFAULT: Record<string, number> = { '1tb': 120, '2tb': 200, '4tb': 350 }; // same built-in prices as the manual CCTV screen
 
-export interface PricedSpec { price: number; how: 'list' | 'derived' | 'protocol-fallback' | 'builtin' | 'none' }
+interface PricedSpec { price: number; how: 'list' | 'derived' | 'protocol-fallback' | 'builtin' | 'none' }
 
-export function priceSpec(rows: DevicePrice[], s: DeviceSpec): PricedSpec {
+function priceSpec(rows: DevicePrice[], s: DeviceSpec): PricedSpec {
   if (s.category === 'custom_device' && !s.customVariant) return { price: 0, how: 'none' };
   const done = (price: number, how: PricedSpec['how']): PricedSpec => (price > 0 ? { price, how } : { price: 0, how: 'none' });
 
@@ -228,7 +228,7 @@ export function priceSpec(rows: DevicePrice[], s: DeviceSpec): PricedSpec {
 
 // ───────────────────────── survey → quotation draft ─────────────────────────
 
-export interface ImportReport {
+interface ImportReport {
   custom: string[];     // no matching category → added as a custom device (price 0)
   unpriced: string[];   // matched a category but the price list has no price
   derived: string[];    // price derived from a base price / built-in default

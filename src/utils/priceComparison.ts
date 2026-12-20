@@ -93,22 +93,3 @@ export async function comparePrices(
     };
   }
 }
-
-/**
- * Get the latest price update date from device_prices table
- */
-export async function getLatestPriceUpdateDate(): Promise<string | null> {
-  try {
-    const { data } = await supabase
-      .from('device_prices')
-      .select('updated_at')
-      .order('updated_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    return data?.updated_at || null;
-  } catch (error) {
-    console.error('Error getting latest price update:', error);
-    return null;
-  }
-}

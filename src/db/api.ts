@@ -835,36 +835,6 @@ export const profileApi = {
   }
 };
 
-// VAT Settings API
-export const vatSettingsApi = {
-  async get(): Promise<VATSettings | null> {
-    return withRetry(async () => {
-      const userId = await getUserId();
-      const { data, error } = await supabase
-        .from('vat_settings')
-        .select('*')
-        .eq('user_id', userId)
-        .maybeSingle();
-
-      if (error) throw error;
-      return data;
-    });
-  },
-
-  async upsert(vatPercentage: number): Promise<VATSettings> {
-    const userId = await getUserId();
-    const { data, error } = await supabase
-      .from('vat_settings')
-      .upsert({ user_id: userId, vat_percentage: vatPercentage }, { onConflict: 'user_id' })
-      .select()
-      .single();
-
-    if (error) throw error;
-    if (!data) throw new Error('Failed to save VAT settings');
-    return data;
-  }
-};
-
 // Quotations API
 export interface DeviceBrand { id: string; section: string; name: string; sort_order: number }
 
@@ -1866,54 +1836,6 @@ export const categorySettingsApi = {
   }
 };
 
-// Quotation Amendments API
-export const quotationAmendmentsApi = {
-  async getAll(quotationId: string) {
-    const { data, error } = await supabase
-      .from('quotation_amendments')
-      .select('*, reviewed_by_profile:profiles!reviewed_by(email, username)')
-      .eq('quotation_id', quotationId)
-      .order('created_at', { ascending: false });
-
-    if (error) throw error;
-    return data;
-  },
-
-  async create(quotationId: string, changes: any) {
-    const userId = await getUserId();
-    const { data, error } = await supabase
-      .from('quotation_amendments')
-      .insert({
-        quotation_id: quotationId,
-        user_id: userId,
-        changes,
-        status: 'pending'
-      })
-      .select()
-      .single();
-
-    if (error) throw error;
-    return data;
-  },
-
-  async updateStatus(id: string, status: 'approved' | 'rejected') {
-    const userId = await getUserId();
-    const { data, error } = await supabase
-      .from('quotation_amendments')
-      .update({
-        status,
-        reviewed_by: userId,
-        reviewed_at: new Date().toISOString()
-      })
-      .eq('id', id)
-      .select()
-      .single();
-
-    if (error) throw error;
-    return data;
-  }
-};
-
 // Export price history API
 export { priceHistoryApi } from './priceHistoryApi';
 
@@ -1986,7 +1908,7 @@ export interface ICUSettings {
   updated_at: string;
 }
 
-export type ICUPricingMode = 'formula' | 'fixed';
+type ICUPricingMode = 'formula' | 'fixed';
 
 export interface ICUItem {
   id: string;

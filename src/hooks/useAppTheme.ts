@@ -6,7 +6,7 @@ export type AppTheme = 'light' | 'dark' | 'prosmart';
 const KEY = 'prosmart_theme';
 const EVENT = 'prosmart-theme-change';
 
-export function getStoredTheme(): AppTheme {
+function getStoredTheme(): AppTheme {
   try {
     const v = localStorage.getItem(KEY);
     if (v === 'light' || v === 'dark' || v === 'prosmart') return v;
@@ -14,7 +14,7 @@ export function getStoredTheme(): AppTheme {
   return 'light';
 }
 
-export function applyTheme(t: AppTheme) {
+function applyTheme(t: AppTheme) {
   const root = document.documentElement;
   root.classList.remove('dark', 'theme-prosmart');
   if (t === 'dark') root.classList.add('dark');

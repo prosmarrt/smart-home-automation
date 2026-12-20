@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { DeviceTemplate } from '@/types/types';
 
-export interface DevicePriceRow {
+interface DevicePriceRow {
   id: string;
   name: string;
   category: string;
@@ -164,7 +164,7 @@ export function generateDevicePriceTemplate(templates: DeviceTemplate[]): void {
   XLSX.writeFile(workbook, filename);
 }
 
-export interface PriceUpdateResult {
+interface PriceUpdateResult {
   success: boolean;
   updates: Array<{ id: string; default_unit_price: number }>;
   errors: Array<{ row: number; message: string }>;

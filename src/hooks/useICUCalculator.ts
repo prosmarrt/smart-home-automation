@@ -24,7 +24,7 @@ import {
   diagnoseMissingICURule,
 } from '@/utils/installationShare';
 
-export interface ICULineItem {
+interface ICULineItem {
   deviceId: string;
   label: string;
   category: string;
@@ -43,7 +43,7 @@ export interface ICULineItem {
 
 export type ICUMode = 'auto' | 'manual';
 
-export interface ICUCalculationResult {
+interface ICUCalculationResult {
   lines: ICULineItem[];
   calculatedTotal: number;   // sum of all line totals
   finalTotal: number;        // max(calculated, minimum) or manual
@@ -124,7 +124,7 @@ function lineFor(
 }
 
 /** Pure helper to compute ICU amounts from devices and ICU rules */
-export function computeICUFromDevices(
+function computeICUFromDevices(
   devices: Device[],
   icuItems: ICUItem[],
   settings: ICUSettings | null,

@@ -4,7 +4,7 @@ import type { Expense } from '@/db/api';
 
 export interface InvoiceTransition { quotation_id: string; to_status: string; created_at: string }
 
-export interface InvoicedLine {
+interface InvoicedLine {
   month: string; // YYYY-MM
   quotationId: string;
   date: string; // YYYY-MM-DD
@@ -21,7 +21,7 @@ export interface InvoicedLine {
   labour: number;
 }
 
-export interface MonthlyFinancials {
+interface MonthlyFinancials {
   year: string; // 'all' or '2026'
   months: string[]; // YYYY-MM, ascending, no gaps
   categories: string[];

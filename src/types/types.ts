@@ -1,7 +1,5 @@
 export type Protocol = 'zigbee' | 'matter' | 'wifi' | 'wired' | 'lan' | 'knx';
 
-export type SwitchType = 'mini' | 'touch' | 'shutter';
-
 export type SwitchGang = '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8';
 
 export type CameraType = 'indoor' | 'outdoor';
@@ -210,7 +208,7 @@ export interface DeviceTemplate {
   updated_at: string;
 }
 
-export type UserRole = 'user' | 'admin';
+type UserRole = 'user' | 'admin';
 
 export type PriceChangeType = 'update' | 'revert' | 'apply_increase' | 'ignore_update' | 'initial';
 
@@ -309,7 +307,6 @@ export function isInvoiceQuotation(q: {
  * - Declined: quotation rejected / no longer viable; excluded from all financial reporting
  */
 export const REVENUE_STATUSES: QuotationStatus[] = INVOICE_STATUSES;
-export const NON_REVENUE_STATUSES: QuotationStatus[] = ['Draft', 'Approved', 'Pipeline', 'Declined'];
 
 /** Statuses that originate from an Approved quotation and affect revenue exclusion */
 export const APPROVED_OUTCOMES: QuotationStatus[] = ['Pipeline', 'Declined'];
@@ -414,41 +411,6 @@ export interface Payment {
   payment_method: PaymentMethod;
   cash_received_by: string | null;
   notes: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface GoogleOAuthToken {
-  id: string;
-  user_id: string;
-  access_token: string;
-  refresh_token: string;
-  token_expiry: string;
-  scope: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export type BackupType = 'manual' | 'auto' | 'scheduled';
-export type BackupStatus = 'pending' | 'success' | 'failed';
-
-export interface BackupHistory {
-  id: string;
-  user_id: string;
-  quotation_id: string | null;
-  backup_type: BackupType;
-  status: BackupStatus;
-  spreadsheet_id: string | null;
-  sheet_name: string | null;
-  error_message: string | null;
-  backed_up_at: string;
-  created_at: string;
-}
-
-export interface CategorySetting {
-  id: string;
-  category: string;
-  display_label: string;
   created_at: string;
   updated_at: string;
 }

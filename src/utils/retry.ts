@@ -3,7 +3,7 @@
  * Especially helpful for handling transient network drops, gateway timeouts, or cold-start delays.
  */
 
-export interface RetryOptions {
+interface RetryOptions {
   maxRetries?: number;
   initialDelayMs?: number;
   backoffFactor?: number;

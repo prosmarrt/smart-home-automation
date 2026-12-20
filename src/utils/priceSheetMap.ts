@@ -6,7 +6,7 @@
  * "variant" (flat / concave / wall_mount / ceiling_mount / screen / plug / wire / coin ...) and, for a few products, the
  * Protocol column carries something else (hard disk capacity, curtain rail shape).
  */
-export interface PriceRecord {
+interface PriceRecord {
   category: string;
   protocol?: string;
   gang?: string;
@@ -26,7 +26,7 @@ export interface PriceRecord {
   cost_price?: number;
 }
 
-export const slug = (s: unknown) =>
+const slug = (s: unknown) =>
   String(s ?? '')
     .trim()
     .toLowerCase()
@@ -153,7 +153,7 @@ const GENERIC_ACCESS_POINT = /^(access_?points?|ap|wap|uap)(_?(lan|wired|wifi|wi
 const NOT_AN_ACCESS_POINT = /bracket|cable|switch|camera|mesh|deco|sensor|hub|valve|lock|panel|router/;
 
 /** "8ch" / "8" / "8_port" / "nvr_8port" -> "8ch". An NVR is told apart by its channel count. */
-export function nvrChannelOf(p: {
+function nvrChannelOf(p: {
   nvr_channels?: unknown; intercom_type?: unknown; device_name?: unknown; switch_ports?: unknown;
 }): string | null {
   const from = (v: unknown): string | null => {
@@ -230,10 +230,10 @@ const KNOWN_KEYS = new Set([
   'custom_device', 'door_sensor',
 ]);
 
-export interface RawPriceRow { category: unknown; protocol: unknown; gang: unknown; variant: unknown; price: unknown; cost: unknown; section?: unknown; brand?: unknown }
+interface RawPriceRow { category: unknown; protocol: unknown; gang: unknown; variant: unknown; price: unknown; cost: unknown; section?: unknown; brand?: unknown }
 
 /** Tabs of the quotation Device Management screen a new product can be listed in. */
-export const SECTION_KEYS = [
+const SECTION_KEYS = [
   'switches', 'shading', 'smart-plugs', 'ir-remotes', 'sensors', 'valves', 'intercom', 'smart-lock',
   'cctv-security', 'central-control', 'alexa-devices', 'central-control-screens', 'hubs', 'networking', 'custom',
 ] as const;
@@ -253,7 +253,7 @@ const SECTION_ALIASES: Record<string, (typeof SECTION_KEYS)[number]> = {
   custom: 'custom', other: 'custom', others: 'custom',
 };
 /** "Access Control" / "access_control" / "intercom" -> 'access-control'. Unknown text -> 'custom'. Empty -> undefined. */
-export function normalizeSection(v: unknown): string | undefined {
+function normalizeSection(v: unknown): string | undefined {
   const r = normalizeSectionRaw(v);
   // the old combined tabs no longer exist: Central Control became two tabs, Access Control became Intercom + Smart Lock
   if (r === 'central-control') return 'central-control-screens';
@@ -494,12 +494,6 @@ export function mapPriceRow(r: RawPriceRow): PriceRecord | string {
   return rec;
 }
 
-/** Same configuration key the database uses to tell two price rows apart. */
-export const configKey = (p: PriceRecord) =>
-  [p.category, p.protocol, p.gang, p.intercom_type, p.camera_resolution, p.camera_type, p.nvr_channels, p.hdd_capacity, p.switch_ports, p.switch_type, brandKey(p.brand)]
-    .map((v) => v ?? '')
-    .join('|');
-
 const lc = (v: unknown) => String(v ?? '').trim().toLowerCase();
 
 /**
@@ -520,7 +514,7 @@ export function typeOf(p: { category?: unknown; device_name?: unknown; intercom_
  * "Tenda AP i24", "Tenda i24" and a row saved earlier with the model "i24" are the same product.
  * Empty for the generic row ("Access Point" with no model).
  */
-export function accessPointKey(p: { brand?: unknown; device_name?: unknown; model?: unknown }): string {
+function accessPointKey(p: { brand?: unknown; device_name?: unknown; model?: unknown }): string {
   const name = slug(p.device_name) || slug(p.model);
   if (!name) return '';
   const brandWords = new Set(slug(p.brand).split('_').filter(Boolean));

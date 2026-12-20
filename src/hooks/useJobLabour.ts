@@ -12,7 +12,7 @@ import {
 } from '@/utils/technicianLabour';
 import { quotationLabourApi, isMissingTableError } from '@/db/quotationLabourApi';
 
-export type JobLabourSync = 'loading' | 'shared' | 'device';
+type JobLabourSync = 'loading' | 'shared' | 'device';
 
 /**
  * Technician labour for one quotation, for the editor inside the quotation.

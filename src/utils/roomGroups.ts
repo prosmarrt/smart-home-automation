@@ -4,7 +4,7 @@ import type { Device, Room } from '@/types/types';
  * One block of the room breakdown: an assigned room, or the catch-all block that holds every device
  * whose room_id is null or points at a room that no longer exists.
  */
-export interface RoomGroup {
+interface RoomGroup {
   /** Room id, or null for the catch-all block. */
   id: string | null;
   /** Name to print as the block heading. */
@@ -14,7 +14,7 @@ export interface RoomGroup {
   isUnassigned: boolean;
 }
 
-export const UNASSIGNED_GROUP_NAME = 'Not assigned to a room';
+const UNASSIGNED_GROUP_NAME = 'Not assigned to a room';
 
 /**
  * Group the quotation's devices for the room-by-room breakdown.

@@ -4,9 +4,9 @@ import type { Device } from '@/types/types';
 import { CATEGORY_LABELS } from '@/utils/categoryLabels';
 
 // Items that never carry installation (they go inside another device, e.g. the hard disk in the NVR).
-export const NO_INSTALLATION_SHARE_CATEGORIES: string[] = ['hdd', 'memory_card'];
+const NO_INSTALLATION_SHARE_CATEGORIES: string[] = ['hdd', 'memory_card'];
 
-export function carriesInstallation(category: string): boolean {
+function carriesInstallation(category: string): boolean {
   return !NO_INSTALLATION_SHARE_CATEGORIES.includes(category);
 }
 
@@ -47,11 +47,11 @@ function cleanMatchValue(value: unknown): string | null {
   return text === '' ? null : text;
 }
 
-export function deviceGangValue(device: Device): string | null {
+function deviceGangValue(device: Device): string | null {
   return cleanMatchValue(device.gang);
 }
 
-export function deviceSwitchTypeValue(device: Device): string | null {
+function deviceSwitchTypeValue(device: Device): string | null {
   const config = device.config as Record<string, unknown> | null | undefined;
   return cleanMatchValue(config?.switch_type) ?? cleanMatchValue(device.switch_type);
 }
@@ -82,7 +82,7 @@ export function matchItem(device: Device, items: ICUItem[]): ICUItem | undefined
 // ── What a rule charges ───────────────────────────────────────────────────
 // A fixed rule with no fixed price saved cannot price anything. It used to price at EGP 0, which made
 // the line look priceless; it now falls back to its ICU value (the units entered on the rule) x rate.
-export function ruleHasFixedPrice(rule: ICUItem): boolean {
+function ruleHasFixedPrice(rule: ICUItem): boolean {
   const fixed = Number(rule.fixed_price ?? 0);
   return rule.pricing_mode === 'fixed' && Number.isFinite(fixed) && fixed > 0;
 }
@@ -111,13 +111,13 @@ export function rulePricingNote(rule: ICUItem, rate: number): string | null {
 }
 
 // ── Diagnosing a line that has no rule ────────────────────────────────────
-export function icuCategoryLabel(category: string): string {
+function icuCategoryLabel(category: string): string {
   return CATEGORY_LABELS[category] ?? category;
 }
 
-export type ICURuleDiagnosisKind = 'no-row' | 'inactive' | 'filtered';
+type ICURuleDiagnosisKind = 'no-row' | 'inactive' | 'filtered';
 
-export interface ICURuleDiagnosis {
+interface ICURuleDiagnosis {
   kind: ICURuleDiagnosisKind;
   /** The exact Device Category value the ICU row must carry. */
   category: string;
@@ -181,26 +181,10 @@ export function diagnoseMissingICURule(device: Device, allItems: ICUItem[]): ICU
   };
 }
 
-// True when the device carries installation and its installation is settled: either an amount typed
-// on the line, or an ICU rule for it. Items that never carry installation (hard disk, memory card)
-// need no rule.
-export function hasICURule(device: Device, data: InstallWeightData): boolean {
-  if (!carriesInstallation(device.category)) return true;
-  if (directInstallationPrice(device) !== null) return true;
-  return matchItem(device, data.items) !== undefined;
-}
-
-// The devices that need installation but have no matching ICU rule. They carry zero installation
-// until the rule is added, so the app shows them to whoever builds the quotation. A line with an
-// amount typed on it is settled, so it is not listed.
-export function devicesWithoutICURule(devices: Device[], data: InstallWeightData): Device[] {
-  return devices.filter((d) => carriesInstallation(d.category) && directInstallationPrice(d) === null && !matchItem(d, data.items));
-}
-
 // Installation weight of a device, in EGP so a typed installation amount can sit in the same split:
 // ICU value x quantity x rate (a fixed-price item counts as its fixed price), or the amount typed on
 // an installation-only line. Not price of the device. 0 = this device carries no installation.
-export function installWeight(device: Device, data: InstallWeightData): number {
+function installWeight(device: Device, data: InstallWeightData): number {
   if (!carriesInstallation(device.category)) return 0;
   const direct = directInstallationPrice(device);
   if (direct !== null) return direct;
@@ -236,7 +220,7 @@ export function isInstallationOnly(device: Device): boolean {
 // Installation amount typed on an installation-only line (the line's own installation, in EGP).
 // When it is set it is that line's installation and the ICU rule is not used for the line;
 // when it is empty the line falls back to the smart lock ICU rule.
-export const INSTALLATION_ONLY_PRICE_KEY = 'installation_price';
+const INSTALLATION_ONLY_PRICE_KEY = 'installation_price';
 
 export function directInstallationPrice(device: Device): number | null {
   if (!isInstallationOnly(device)) return null;
@@ -245,12 +229,6 @@ export function directInstallationPrice(device: Device): number | null {
   if (raw === null || raw === undefined || raw === '') return null;
   const amount = Number(raw);
   return Number.isFinite(amount) && amount > 0 ? amount : null;
-}
-
-// What the line's installation reads as: the amount typed on it, or the ICU rule it falls back to.
-export function installationOnlyPriceText(device: Device): string {
-  const direct = directInstallationPrice(device);
-  return direct !== null ? `EGP ${direct.toFixed(2)}` : 'from the ICU rule';
 }
 
 // ── The installation amount shown on the line itself ───────────────────────
@@ -263,7 +241,7 @@ export function lineInstallationAmount(device: Device, data: InstallWeightData):
 }
 
 // Where that amount comes from, so the row can say it next to the number.
-export type LineInstallationSource = 'typed' | 'icu' | 'none';
+type LineInstallationSource = 'typed' | 'icu' | 'none';
 
 export function lineInstallationSource(device: Device, data: InstallWeightData): LineInstallationSource {
   if (directInstallationPrice(device) !== null) return 'typed';
@@ -306,16 +284,6 @@ export function lineInstallationProblem(device: Device, data: InstallWeightData)
     fix: diagnosis?.text
       ?? `There is no ICU row with Device Category "${device.category}". Add one in the ICU Database panel.`,
   };
-}
-
-// Equipment price of a line: zero for an installation-only line, whatever the row carries.
-export function equipmentPrice(device: Device): number {
-  return isInstallationOnly(device) ? 0 : Number(device.unit_price) || 0;
-}
-
-export function equipmentLineTotal(device: Device): number {
-  const qty = device.category === 'cat6_cable' && device.cable_length ? device.cable_length : device.quantity;
-  return equipmentPrice(device) * (Number(qty) || 0);
 }
 
 // Name for an installation-only line that has no name of its own.

@@ -1,5 +1,5 @@
 /** Brands that are offered in every Brand dropdown on top of each section's own list, in case a client asks for them. */
-export const EXTRA_BRANDS = ['Avatto', 'Moes', 'Hazer'];
+const EXTRA_BRANDS = ['Avatto', 'Moes', 'Hazer'];
 
 /** Adds the extra brands before "Other" (and skips any that the list already has). */
 export function withExtraBrands(list: string[]): string[] {

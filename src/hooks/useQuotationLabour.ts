@@ -12,7 +12,7 @@ import {
 } from '@/utils/technicianLabour';
 import { quotationLabourApi, isMissingTableError } from '@/db/quotationLabourApi';
 
-export type LabourSync = 'loading' | 'shared' | 'device';
+type LabourSync = 'loading' | 'shared' | 'device';
 
 /**
  * Technician labour cost per quotation, shared by the Analytics panels.

@@ -3,9 +3,9 @@ import { devicePricesApi } from '@/db/api';
 import { findNvrPrice } from '@/utils/priceSheetMap';
 import type { Device } from '@/types/types';
 
-export type PriceStatus = 'current' | 'outdated' | 'not_in_db' | 'loading';
+type PriceStatus = 'current' | 'outdated' | 'not_in_db' | 'loading';
 
-export interface DevicePriceInfo {
+interface DevicePriceInfo {
   status: PriceStatus;
   currentDbPrice: number;
   diff: number; // device.unit_price - currentDbPrice

@@ -1,6 +1,6 @@
 import { brandFromText, brandKey, canonicalBrand } from './priceSheetMap';
 
-export type BrandRow = { brand?: unknown; device_name?: unknown; model?: unknown };
+type BrandRow = { brand?: unknown; device_name?: unknown; model?: unknown };
 
 /** The brand of one price row: the Brand column when it is filled, otherwise a brand named in the product name. */
 export const brandOfRow = (r: BrandRow): string =>
@@ -41,12 +41,8 @@ export function brandOptionsFor(rows: BrandRow[], managed: string[] = [], known:
 export const rowIsBrand = (r: BrandRow, brand: string): boolean =>
   !brand || brand === 'none' || brandKey(brandOfRow(r)) === brandKey(brand);
 
-/** The rows of one brand, for narrowing a model / type dropdown to it. */
-export const rowsOfBrand = <T extends BrandRow>(rows: T[], brand: string): T[] =>
-  brand && brand !== 'none' ? rows.filter((r) => rowIsBrand(r, brand)) : rows;
-
 /** A device as the brand helpers need it: the brand the picker saved, and the text an older device kept it in. */
-export type BrandedDevice = {
+type BrandedDevice = {
   brand?: unknown;
   device_name?: unknown;
   model?: unknown;
@@ -66,7 +62,7 @@ const usableBrand = (raw: unknown): string => {
  * The brand saved on a device. A device added before its picker recorded the brand keeps it only inside its name or
  * model, so that text is read as a fallback. A device with no brand anywhere returns ''.
  */
-export function deviceBrandOf(device: BrandedDevice): string {
+function deviceBrandOf(device: BrandedDevice): string {
   const own = usableBrand(device.brand);
   if (own) return own;
   const inConfig = usableBrand((device.config as { brand?: unknown } | null | undefined)?.brand);
