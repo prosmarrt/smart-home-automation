@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import type { Quotation, QuotationStatus } from '@/types/types';
-import { ALL_STATUSES, INVOICE_STATUSES, STATUS_TRANSITIONS } from '@/types/types';
+import { ALL_STATUSES, INVOICE_STATUSES, STATUS_TRANSITIONS, isInvoiceQuotation } from '@/types/types';
 import { Loader2, FileText, Trash2, Eye, Pencil, Save, Check, X, BarChart3, ChevronDown, Filter, SortAsc, SortDesc, CheckSquare, Square, Receipt } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -555,7 +555,7 @@ export default function QuotationsPage() {
                         aria-label={`Select ${quotation.project_code}`}
                       />
                       <h3 className="font-semibold text-base sm:text-lg">
-                        {quotation.is_invoice ? quotation.invoice_number : quotation.project_code}
+                        {isInvoiceQuotation(quotation) ? (quotation.invoice_number ?? quotation.project_code) : quotation.project_code}
                       </h3>
                       <Badge variant="outline" className="text-xs">
                         V{quotation.current_version || 1}
@@ -612,7 +612,7 @@ export default function QuotationsPage() {
                         )}
                       </span>
 
-                      {!quotation.is_invoice && (
+                      {!isInvoiceQuotation(quotation) && (
                       <Popover
                         open={editingId === quotation.id}
                         onOpenChange={(open) => { if (!open) closeEdit(); }}
@@ -689,13 +689,13 @@ export default function QuotationsPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => quotation.is_invoice
+                      onClick={() => isInvoiceQuotation(quotation)
                         ? handleViewInvoicePDF(quotation)
                         : navigate(`/quotation/${quotation.id}`)}
                       className="flex-1 sm:flex-none"
                     >
                       <Eye className="h-4 w-4 mr-2" />
-                      {quotation.is_invoice ? 'View PDF' : 'View'}
+                      {isInvoiceQuotation(quotation) ? 'View PDF' : 'View'}
                     </Button>
                     <AlertDialog>
                       <AlertDialogTrigger asChild>

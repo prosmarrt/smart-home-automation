@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import type { Quotation, Room, Device, Payment, PaymentMethod, QuotationLanguage, QuotationVersion, ClientInfo, QuotationStatus, QuotationStatusAudit } from '@/types/types';
-import { STATUS_TRANSITIONS } from '@/types/types';
+import { STATUS_TRANSITIONS, isInvoiceQuotation } from '@/types/types';
 import { Loader2, ArrowLeft, FileText, Home, Package, Calendar, CheckCircle2, DollarSign, FileCheck, Edit2, Trash2, RotateCcw, Languages, History, Eye, Printer, FileDown, AlertTriangle, XCircle, User, Save, Check, TrendingUp, ChevronDown, ClipboardList } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useDevicePriceStatus } from '@/hooks/useDevicePriceStatus';
@@ -241,7 +241,7 @@ export default function QuotationViewPage() {
       setQuotation(data);
       
       // Check for price changes if quotation is unpaid
-      if (data.remaining_balance > 0 && !data.is_invoice && data.price_snapshot_date) {
+      if (data.remaining_balance > 0 && !isInvoiceQuotation(data) && data.price_snapshot_date) {
         const priceComparison = await comparePrices(data.devices_data, data.price_snapshot_date);
         setPriceChange(priceComparison);
         
@@ -344,7 +344,7 @@ export default function QuotationViewPage() {
         installationDate: quotation.installation_date,
         warrantyStartDate: quotation.warranty_start_date,
         warrantyEndDate: quotation.warranty_end_date,
-        isInvoice: quotation.is_invoice,
+        isInvoice: isInvoiceQuotation(quotation),
         invoiceNumber: quotation.invoice_number,
         categoryLabels
       });
@@ -1148,7 +1148,7 @@ export default function QuotationViewPage() {
                 {isSaving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
                 Save Quotation
               </Button>
-              {quotation.remaining_balance === 0 && !quotation.is_invoice && (
+              {quotation.remaining_balance === 0 && !isInvoiceQuotation(quotation) && (
                 <Button onClick={() => setShowConvertDialog(true)} variant="default">
                   <FileCheck className="h-4 w-4 mr-2" />
                   Convert to Invoice
@@ -1337,13 +1337,13 @@ export default function QuotationViewPage() {
                 <div>
                   <CardTitle className="flex items-center gap-2 text-2xl">
                     <FileText className="h-6 w-6" />
-                    {quotation.is_invoice ? quotation.invoice_number : quotation.project_code}
+                    {isInvoiceQuotation(quotation) ? (quotation.invoice_number ?? quotation.project_code) : quotation.project_code}
                     <Badge variant="outline" className="ml-2 text-sm font-normal">
                       V{quotation.current_version || 1}
                     </Badge>
                   </CardTitle>
                   <CardDescription>
-                    {quotation.is_invoice ? 'Invoice' : 'Quotation'} • Created on {formatDate(quotation.created_at)}
+                    {isInvoiceQuotation(quotation) ? 'Invoice' : 'Quotation'} • Created on {formatDate(quotation.created_at)}
                     {quotation.last_edited_at && (
                       <> • Last edited {formatDate(quotation.last_edited_at)}</>
                     )}
@@ -1975,7 +1975,7 @@ export default function QuotationViewPage() {
                                     </Button>
                                   </>
                                 ) : (
-                                  !quotation.is_invoice && (
+                                  !isInvoiceQuotation(quotation) && (
                                     <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground" onClick={() => handleStartEditDevice(device)}>
                                       <Edit2 className="h-4 w-4" />
                                     </Button>
@@ -2014,7 +2014,7 @@ export default function QuotationViewPage() {
             <CardHeader>
               <div className="flex items-center justify-between">
                 <CardTitle>Payment History</CardTitle>
-                {!quotation.is_invoice && (
+                {!isInvoiceQuotation(quotation) && (
                   <Dialog open={showPaymentDialog} onOpenChange={setShowPaymentDialog}>
                     <DialogTrigger asChild>
                       <Button>Add Payment</Button>
