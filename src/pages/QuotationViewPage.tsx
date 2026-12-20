@@ -457,10 +457,12 @@ export default function QuotationViewPage() {
   const handleSaveQuotation = async () => {
     if (!quotation || !id) return;
 
-    if (quotation.is_invoice) {
+    // Only a locked, converted invoice refuses the save. An admin reopen lifts that lock, and a
+    // Partially Paid quotation (deposit taken, not converted) is editable as it always was.
+    if (quotation.status === 'Invoiced' && quotation.is_editable === false) {
       toast({
         title: 'Cannot Edit',
-        description: 'This quotation has been converted to an invoice and cannot be edited.',
+        description: 'This invoice is locked. Reopen it from this page as an admin to change it.',
         variant: 'destructive',
       });
       return;
@@ -1577,7 +1579,7 @@ export default function QuotationViewPage() {
                             }
                           }}
                           className="flex-1"
-                          disabled={quotation.is_invoice}
+                          disabled={isReadOnly}
                         />
                       </div>
                     </div>
@@ -1605,7 +1607,7 @@ export default function QuotationViewPage() {
                             }
                           }}
                           className="flex-1"
-                          disabled={quotation.is_invoice}
+                          disabled={isReadOnly}
                         />
                       </div>
                     </div>
@@ -1633,7 +1635,7 @@ export default function QuotationViewPage() {
                             }
                           }}
                           className="flex-1"
-                          disabled={quotation.is_invoice}
+                          disabled={isReadOnly}
                         />
                       </div>
                     </div>
@@ -1649,7 +1651,7 @@ export default function QuotationViewPage() {
                             discount_type: value === 'none' ? null : value as any,
                             discount_value: value === 'none' ? 0 : formData.discount_value
                           })}
-                          disabled={quotation.is_invoice}
+                          disabled={isReadOnly}
                         >
                           <SelectTrigger>
                             <SelectValue placeholder="Discount Type" />
@@ -1679,7 +1681,7 @@ export default function QuotationViewPage() {
                               }}
                               className="flex-1"
                               placeholder={formData.discount_type === 'percentage' ? 'Percentage' : 'Amount'}
-                              disabled={quotation.is_invoice}
+                              disabled={isReadOnly}
                             />
                           </div>
                         )}
