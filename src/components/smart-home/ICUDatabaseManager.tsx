@@ -41,7 +41,7 @@ const DEVICE_CATEGORIES = [
 const GANG_OPTIONS = ['', '1', '2', '3', '4', '5', '6', '7', '8'];
 
 const EMPTY_FORM = {
-  label: '', device_category: 'mini_switch', gang: '', switch_type: '',
+  label: '', device_category: 'mini_switch', device_name: '', gang: '', switch_type: '',
   icu_value: '', pricing_mode: 'formula' as 'formula' | 'fixed',
   fixed_price: '', is_active: true, sort_order: '0',
 };
@@ -83,6 +83,7 @@ export default function ICUDatabaseManager() {
     setForm({
       label: item.label,
       device_category: item.device_category,
+      device_name: item.device_name ?? '',
       gang: item.gang ?? '',
       switch_type: item.switch_type ?? '',
       icu_value: String(item.icu_value),
@@ -101,6 +102,7 @@ export default function ICUDatabaseManager() {
       const payload = {
         label: form.label.trim(),
         device_category: form.device_category,
+        device_name: form.device_name.trim() || null,
         gang: form.gang || null,
         switch_type: form.switch_type || null,
         icu_value: parseFloat(form.icu_value),
@@ -245,7 +247,12 @@ export default function ICUDatabaseManager() {
                             </Badge>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-muted-foreground">{item.device_category}</td>
+                        <td className="px-3 py-2 text-muted-foreground">
+                          {item.device_category}
+                          {item.device_name && (
+                            <span className="ml-1 text-foreground">· {item.device_name}</span>
+                          )}
+                        </td>
                         <td className="px-3 py-2 text-muted-foreground">{item.gang ?? '—'}</td>
                         <td className="px-3 py-2 text-right font-semibold">{item.icu_value}</td>
                         <td className="px-3 py-2">
@@ -309,6 +316,15 @@ export default function ICUDatabaseManager() {
               <Label className="text-xs">Label <span className="text-destructive">*</span></Label>
               <Input placeholder="e.g. 2G Touch Switch" value={form.label}
                 onChange={e => setForm(p => ({ ...p, label: e.target.value }))} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label className="text-xs">Device name (optional)</Label>
+              <Input placeholder="e.g. Mechanical Light Switch" value={form.device_name}
+                onChange={e => setForm(p => ({ ...p, device_name: e.target.value }))} />
+              <p className="text-[11px] text-muted-foreground">
+                Pins this rule to that one item, matched by name. Use it in a category that holds many
+                different items (custom device), so a mechanical switch rule cannot price an Echo Dot.
+              </p>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-1.5">

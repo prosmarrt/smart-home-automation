@@ -1922,6 +1922,8 @@ export interface ICUItem {
   sort_order: number;
   /** True on a rule created automatically at one unit that has never been set by hand. */
   is_default: boolean;
+  /** Pins the rule to one item by name, for a category that holds many different items. */
+  device_name: string | null;
   created_at: string;
   updated_at: string;
 }

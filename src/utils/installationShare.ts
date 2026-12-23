@@ -56,17 +56,40 @@ function deviceSwitchTypeValue(device: Device): string | null {
   return cleanMatchValue(config?.switch_type) ?? cleanMatchValue(device.switch_type);
 }
 
+function normaliseName(value: unknown): string | null {
+  const text = cleanMatchValue(value);
+  return text === null ? null : text.toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * A rule can be pinned to one item by name (icu_items.device_name), which is what the catch-all
+ * custom_device category needs: thirty-odd price items share that category, so category alone cannot
+ * tell a mechanical switch from an Echo Dot or a hard disk. A pinned rule matches only the item whose
+ * name it carries; it never catches anything else.
+ */
 export function matchItem(device: Device, items: ICUItem[]): ICUItem | undefined {
   const gang = deviceGangValue(device);
   const switchType = deviceSwitchTypeValue(device);
+  const name = normaliseName(device.device_name);
+
   let best: ICUItem | undefined;
   let bestScore = Number.NEGATIVE_INFINITY;
+  let bestRank = Number.NEGATIVE_INFINITY;
+
   for (const it of items) {
     if (it.device_category !== device.category) continue;
+
+    const ruleName = normaliseName(it.device_name);
+    // A rule pinned to a name is for that item only. Everything else skips it, which is what stops a
+    // mechanical switch rule from pricing an Echo Dot, and the other way round.
+    const nameRank = ruleName === null ? 0 : ruleName === name ? 2 : -1;
+    if (nameRank < 0) continue;
+
     const ruleGang = cleanMatchValue(it.gang);
     const ruleSwitchType = cleanMatchValue(it.switch_type);
     if (gang !== null && ruleGang !== null && ruleGang !== gang) continue;
     if (switchType !== null && ruleSwitchType !== null && ruleSwitchType !== switchType) continue;
+
     // Prefer the rule that pins the fields this device actually has. A rule that pins a field the
     // device does not have is the vaguer match, so the plain row wins over it.
     const score =
@@ -74,7 +97,13 @@ export function matchItem(device: Device, items: ICUItem[]): ICUItem | undefined
       (switchType !== null && ruleSwitchType !== null ? 2 : 0) -
       (gang === null && ruleGang !== null ? 1 : 0) -
       (switchType === null && ruleSwitchType !== null ? 1 : 0);
-    if (score > bestScore) { best = it; bestScore = score; }
+
+    // A name pin beats everything: the item's own rule is the most specific match there is.
+    if (nameRank > bestRank || (nameRank === bestRank && score > bestScore)) {
+      best = it;
+      bestScore = score;
+      bestRank = nameRank;
+    }
   }
   return best;
 }
