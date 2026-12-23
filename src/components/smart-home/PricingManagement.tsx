@@ -7,11 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { devicePricesApi, isAdmin, quotationsApi } from '@/db/api';
-import { Save, Trash2, Edit, X, FileSpreadsheet, History, CheckCircle, Printer, RefreshCw, TestTube, Database, TrendingUp, Gauge, Tag } from 'lucide-react';
+import { Save, Trash2, Edit, X, Plus, FileSpreadsheet, History, CheckCircle, Printer, RefreshCw, TestTube, Database, TrendingUp, Gauge, Tag } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import ExcelImport from './ExcelImport';
 import DatabaseUsageDialog, { type DatabaseUsageView } from './DatabaseUsageDialog';
 import ClearPriceListDialog from './ClearPriceListDialog';
+import AddPriceItemDialog from './AddPriceItemDialog';
 import BrandsManager from './BrandsManager';
 import CategoryLabelCustomizer from './CategoryLabelCustomizer';
 import { useCategoryLabels } from '@/hooks/useCategoryLabels';
@@ -83,6 +84,7 @@ export default function PricingManagement() {
   const [markupPercentage, setMarkupPercentage] = useState<string>('0');
   const [autoApplyToDrafts, setAutoApplyToDrafts] = useState(true);
   const [showExcelImport, setShowExcelImport] = useState(false);
+  const [showAddItem, setShowAddItem] = useState(false);
   const [showCategoryCustomizer, setShowCategoryCustomizer] = useState(false);
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [usageView, setUsageView] = useState<DatabaseUsageView | null>(null);
@@ -441,6 +443,10 @@ export default function PricingManagement() {
               >
                 <Edit className="w-4 h-4 mr-2" />
                 Customize Labels
+              </Button>
+              <Button variant="outline" onClick={() => setShowAddItem(true)}>
+                <Plus className="w-4 h-4 mr-2" />
+                Add Item
               </Button>
               <Button
                 variant={showExcelImport ? "secondary" : "default"}
@@ -1069,6 +1075,7 @@ export default function PricingManagement() {
       />
 
       <BrandsManager open={showBrands} onOpenChange={setShowBrands} />
+      <AddPriceItemDialog open={showAddItem} onOpenChange={setShowAddItem} onAdded={loadPrices} />
       <ClearPriceListDialog open={showClear} onOpenChange={setShowClear} onCleared={loadPrices} />
 
       <DatabaseUsageDialog

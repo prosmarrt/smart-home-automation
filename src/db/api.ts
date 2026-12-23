@@ -511,6 +511,35 @@ export const devicePricesApi = {
   },
 
   /** Change a few columns of one price row (used to fix misfiled rows when cleaning the price list). */
+  /** One item by category and name, case-insensitive: the guard against adding the same item twice. */
+  async findByCategoryAndName(category: string, name: string): Promise<DevicePrice | null> {
+    const { data, error } = await supabase
+      .from('device_prices')
+      .select('*')
+      .eq('category', category)
+      .ilike('device_name', likeEscape(name))
+      .limit(1);
+    if (error) throw error;
+    return data?.[0] ?? null;
+  },
+
+  /** One row, added by hand from the price list screen. */
+  async addItem(row: { category: string; device_name: string; unit_price: number }): Promise<DevicePrice> {
+    const { data, error } = await supabase
+      .from('device_prices')
+      .insert({ category: row.category, device_name: row.device_name, unit_price: row.unit_price })
+      .select()
+      .single();
+    if (error) throw error;
+    if (!data) throw new Error('The price list did not return the new item');
+    return data;
+  },
+
+  async deleteById(id: string): Promise<void> {
+    const { error } = await supabase.from('device_prices').delete().eq('id', id);
+    if (error) throw error;
+  },
+
   async patch(id: string, patch: Record<string, unknown>): Promise<void> {
     const { error } = await supabase.from('device_prices').update(patch).eq('id', id);
     if (error) throw error;
