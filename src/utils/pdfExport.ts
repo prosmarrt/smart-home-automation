@@ -1111,119 +1111,125 @@ export async function exportToPDF({
     yPosition += 6;
   }
 
-  // Add Terms & Conditions Section
-  doc.addPage();
-  yPosition = 20;
-  
-  doc.setFontSize(18);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(0, 0, 0);
-  doc.text('TERMS & CONDITIONS', pageWidth / 2, yPosition, { align: 'center' });
-  
-  yPosition += 15;
-  
-  // Important Notice
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(220, 53, 69); // Red color for important notice
-  const importantNotice = 'The company is not responsible for damage caused by missing power protector and recommends installing one.';
-  const noticeLines = doc.splitTextToSize(importantNotice, pageWidth - 30);
-  doc.text(noticeLines, 15, yPosition);
-  yPosition += noticeLines.length * 6 + 8;
-  
-  doc.setTextColor(0, 0, 0); // Reset to black
-  
-  // Payment terms belong to the offer, not to the bill: an invoice has already been paid or is due,
-  // so the 70/30 split and the 70% cancellation condition are printed on quotations only.
+  // The terms page is the offer's small print: validity, payment split, delivery windows, exclusions.
+  // An invoice is the bill for work already agreed and done, so the whole page stays off it and the
+  // document ends on the page that carries the dates and the signature.
   if (!isInvoice) {
-    // Payment Conditions
+    // Add Terms & Conditions Section
+    doc.addPage();
+    yPosition = 20;
+  
+    doc.setFontSize(18);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(0, 0, 0);
+    doc.text('TERMS & CONDITIONS', pageWidth / 2, yPosition, { align: 'center' });
+  
+    yPosition += 15;
+  
+    // Important Notice
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(220, 53, 69); // Red color for important notice
+    const importantNotice = 'The company is not responsible for damage caused by missing power protector and recommends installing one.';
+    const noticeLines = doc.splitTextToSize(importantNotice, pageWidth - 30);
+    doc.text(noticeLines, 15, yPosition);
+    yPosition += noticeLines.length * 6 + 8;
+  
+    doc.setTextColor(0, 0, 0); // Reset to black
+  
+    // Payment terms belong to the offer, not to the bill: an invoice has already been paid or is due,
+    // so the 70/30 split and the 70% cancellation condition are printed on quotations only.
+    if (!isInvoice) {
+      // Payment Conditions
+      doc.setFontSize(12);
+      doc.setFont('helvetica', 'bold');
+      doc.text('Payment Conditions:', 15, yPosition);
+      yPosition += 8;
+
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+      const paymentConditions = 'If order is cancelled by the customer where return is not possible, then cancellation Fees will be calculated at 70% from the total PO Value, otherwise shipping and handling fees will be deducted from downpayment and the balance will be refunded to the customer.';
+      const paymentLines = doc.splitTextToSize(paymentConditions, pageWidth - 30);
+      doc.text(paymentLines, 15, yPosition);
+      yPosition += paymentLines.length * 6 + 8;
+
+      // Payment Terms
+      doc.setFontSize(12);
+      doc.setFont('helvetica', 'bold');
+      doc.text('Payment Terms:', 15, yPosition);
+      yPosition += 8;
+
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+      doc.text('• 70% in advance payable in Cash with PO', 20, yPosition);
+      yPosition += 6;
+      doc.text('• 30% After delivery and Installation', 20, yPosition);
+      yPosition += 10;
+    }
+  
+    // Offer Validity - the same clause as the Brief Quotation, both taken from quotationNote.ts.
+    // An invoice is not an offer: nothing on it is still open for a week at a moving price, so this
+    // block belongs to quotations only.
+    if (!isInvoice) {
+      doc.setFontSize(12);
+      doc.setFont('helvetica', 'bold');
+      doc.text('Offer Validity:', 15, yPosition);
+      yPosition += 8;
+
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+      const validityLines = doc.splitTextToSize(QUOTATION_NOTE_EN_VALIDITY, pageWidth - 30);
+      doc.text(validityLines, 15, yPosition);
+      yPosition += validityLines.length * 6;
+      yPosition += drawArabicLine(doc, QUOTATION_NOTE_AR_VALIDITY, 15, yPosition - 1, pageWidth - 30, 9) + 9;
+    }
+
+    // Prices Do Not Include
     doc.setFontSize(12);
     doc.setFont('helvetica', 'bold');
-    doc.text('Payment Conditions:', 15, yPosition);
+    doc.text('Prices Do Not Include the Following:', 15, yPosition);
     yPosition += 8;
-
+  
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
-    const paymentConditions = 'If order is cancelled by the customer where return is not possible, then cancellation Fees will be calculated at 70% from the total PO Value, otherwise shipping and handling fees will be deducted from downpayment and the balance will be refunded to the customer.';
-    const paymentLines = doc.splitTextToSize(paymentConditions, pageWidth - 30);
-    doc.text(paymentLines, 15, yPosition);
-    yPosition += paymentLines.length * 6 + 8;
-
-    // Payment Terms
+    const exclusions = 'Power source, power source connections, conduits, ducts, ancillaries, network, network cables, fitting accessories, any Civil / Electrical works';
+    const exclusionLines = doc.splitTextToSize(exclusions, pageWidth - 30);
+    doc.text(exclusionLines, 15, yPosition);
+    yPosition += exclusionLines.length * 6 + 8;
+  
+    // Delivery Terms
     doc.setFontSize(12);
     doc.setFont('helvetica', 'bold');
-    doc.text('Payment Terms:', 15, yPosition);
+    doc.text('Delivery Terms:', 15, yPosition);
     yPosition += 8;
-
+  
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
-    doc.text('• 70% in advance payable in Cash with PO', 20, yPosition);
+    doc.text('• Delivery will be from 1 to 2 weeks from receiving down payment/PO', 20, yPosition);
     yPosition += 6;
-    doc.text('• 30% After delivery and Installation', 20, yPosition);
+    doc.text('• Delivery time may vary according to international market situation', 20, yPosition);
+    yPosition += 6;
+    doc.text('• Partial delivery is allowed', 20, yPosition);
     yPosition += 10;
-  }
   
-  // Offer Validity - the same clause as the Brief Quotation, both taken from quotationNote.ts.
-  // An invoice is not an offer: nothing on it is still open for a week at a moving price, so this
-  // block belongs to quotations only.
-  if (!isInvoice) {
+    // General Terms
     doc.setFontSize(12);
     doc.setFont('helvetica', 'bold');
-    doc.text('Offer Validity:', 15, yPosition);
+    doc.text('General Terms:', 15, yPosition);
     yPosition += 8;
-
+  
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
-    const validityLines = doc.splitTextToSize(QUOTATION_NOTE_EN_VALIDITY, pageWidth - 30);
-    doc.text(validityLines, 15, yPosition);
-    yPosition += validityLines.length * 6;
-    yPosition += drawArabicLine(doc, QUOTATION_NOTE_AR_VALIDITY, 15, yPosition - 1, pageWidth - 30, 9) + 9;
-  }
+    doc.text('• All devices are under warranty for 18 months from delivery date', 20, yPosition);
+    yPosition += 6;
+    doc.text('• Warranty is against manufacturing faults and not against misuse', 20, yPosition);
+    yPosition += 6;
+    const maintenanceText = '• Maintenance after warranty will be calculated @ 10% from total offer above and excludes all spare parts, and is optional under a separate maintenance contract';
+    const maintenanceLines = doc.splitTextToSize(maintenanceText, pageWidth - 25);
+    doc.text(maintenanceLines, 20, yPosition);
+    yPosition += maintenanceLines.length * 6;
 
-  // Prices Do Not Include
-  doc.setFontSize(12);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Prices Do Not Include the Following:', 15, yPosition);
-  yPosition += 8;
-  
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-  const exclusions = 'Power source, power source connections, conduits, ducts, ancillaries, network, network cables, fitting accessories, any Civil / Electrical works';
-  const exclusionLines = doc.splitTextToSize(exclusions, pageWidth - 30);
-  doc.text(exclusionLines, 15, yPosition);
-  yPosition += exclusionLines.length * 6 + 8;
-  
-  // Delivery Terms
-  doc.setFontSize(12);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Delivery Terms:', 15, yPosition);
-  yPosition += 8;
-  
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-  doc.text('• Delivery will be from 1 to 2 weeks from receiving down payment/PO', 20, yPosition);
-  yPosition += 6;
-  doc.text('• Delivery time may vary according to international market situation', 20, yPosition);
-  yPosition += 6;
-  doc.text('• Partial delivery is allowed', 20, yPosition);
-  yPosition += 10;
-  
-  // General Terms
-  doc.setFontSize(12);
-  doc.setFont('helvetica', 'bold');
-  doc.text('General Terms:', 15, yPosition);
-  yPosition += 8;
-  
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-  doc.text('• All devices are under warranty for 18 months from delivery date', 20, yPosition);
-  yPosition += 6;
-  doc.text('• Warranty is against manufacturing faults and not against misuse', 20, yPosition);
-  yPosition += 6;
-  const maintenanceText = '• Maintenance after warranty will be calculated @ 10% from total offer above and excludes all spare parts, and is optional under a separate maintenance contract';
-  const maintenanceLines = doc.splitTextToSize(maintenanceText, pageWidth - 25);
-  doc.text(maintenanceLines, 20, yPosition);
-  yPosition += maintenanceLines.length * 6;
+  }
 
   // Add footer to all pages
   const pageCount = doc.getNumberOfPages();
