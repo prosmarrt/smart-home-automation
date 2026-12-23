@@ -52,6 +52,8 @@ export default function QuotationViewPage() {
   const [versionHistory, setVersionHistory] = useState<QuotationVersion[]>([]);
   const [selectedVersion, setSelectedVersion] = useState<QuotationVersion | null>(null);
   const [showVersionDialog, setShowVersionDialog] = useState(false);
+  // Set when a save would change the stored installation fee. Nothing is written until he picks.
+  const [installChangePrompt, setInstallChangePrompt] = useState<{ from: number; to: number } | null>(null);
   const [isLoadingVersion, setIsLoadingVersion] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -521,7 +523,7 @@ export default function QuotationViewPage() {
    * The row a save writes: the whole Overview form, including the two warranty dates, with the
    * totals recomputed because the fees and the discount live in that same form.
    */
-  const formPayloadFor = (current: Quotation): Partial<Omit<Quotation, 'id' | 'user_id' | 'created_at' | 'updated_at'>> => {
+  const formPayloadFor = (current: Quotation, installationOverride?: number): Partial<Omit<Quotation, 'id' | 'user_id' | 'created_at' | 'updated_at'>> => {
     const devicesTotal = ((current.devices_data as Device[]) || []).reduce((sum, device) => {
       const price = device.unit_price || 0;
       const quantity = device.quantity || 1;
@@ -530,7 +532,8 @@ export default function QuotationViewPage() {
       return sum + subtotal + vat;
     }, 0);
 
-    const subtotalBeforeDiscount = devicesTotal + formData.commissioning_price + formData.visit_price + installationForSave;
+    const installationUsed = installationOverride ?? installationForSave;
+    const subtotalBeforeDiscount = devicesTotal + formData.commissioning_price + formData.visit_price + installationUsed;
 
     let discountAmount = 0;
     if (formData.discount_type && formData.discount_value > 0) {
@@ -543,7 +546,7 @@ export default function QuotationViewPage() {
 
     return {
       ...formData,
-      installation_price: installationForSave,
+      installation_price: installationUsed,
       approval_date: formData.approval_date || null,
       installation_date: formData.installation_date || null,
       warranty_start_date: formData.warranty_start_date || null,
@@ -554,9 +557,9 @@ export default function QuotationViewPage() {
   };
 
   /** Write the Overview form to the row and hand back the saved row. Throws when the save fails. */
-  const persistQuotationForm = async (): Promise<Quotation> => {
+  const persistQuotationForm = async (installationOverride?: number): Promise<Quotation> => {
     if (!quotation || !id) throw new Error('Nothing to save');
-    const saved = await quotationsApi.update(id, formPayloadFor(quotation));
+    const saved = await quotationsApi.update(id, formPayloadFor(quotation, installationOverride));
     setQuotation(saved);
     return saved;
   };
@@ -575,9 +578,24 @@ export default function QuotationViewPage() {
       return;
     }
 
+    // A save that would move the stored installation fee stops here and asks him first: an old
+    // quotation is never re-priced behind his back, even when the new figure is the right one.
+    const stored = quotation.installation_price ?? 0;
+    const typedByHand = formData.installation_price !== quotation.installation_price;
+    if (!typedByHand && rulesInstallation !== null && Math.abs(rulesInstallation - stored) >= 0.01) {
+      setInstallChangePrompt({ from: stored, to: rulesInstallation });
+      return;
+    }
+
+    await writeQuotation();
+  };
+
+  /** The write itself, carrying the installation fee this save should have. */
+  const writeQuotation = async (installationOverride?: number) => {
+    if (!quotation || !id) return;
     setIsSaving(true);
     try {
-      await persistQuotationForm();
+      await persistQuotationForm(installationOverride);
 
       toast({
         title: 'Success',
@@ -2661,6 +2679,44 @@ export default function QuotationViewPage() {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={handleConvertToInvoice}>
               Convert to Invoice
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* A save would change the stored installation fee: say so in plain words and let him pick. */}
+      <AlertDialog open={installChangePrompt !== null} onOpenChange={(open) => { if (!open) setInstallChangePrompt(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Installation fee will change</AlertDialogTitle>
+            <AlertDialogDescription>
+              This quotation holds an installation and commissioning fee of EGP{' '}
+              {installChangePrompt ? installChangePrompt.from.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}.
+              The ICU rules now price it at EGP{' '}
+              {installChangePrompt ? installChangePrompt.to.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}.
+              The total changes with it. Keep the figure it holds, or save with the rules figure?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setInstallChangePrompt(null)}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-secondary text-secondary-foreground hover:bg-secondary/80"
+              onClick={() => {
+                const keep = installChangePrompt?.from;
+                setInstallChangePrompt(null);
+                void writeQuotation(keep);
+              }}
+            >
+              Keep EGP {installChangePrompt ? installChangePrompt.from.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}
+            </AlertDialogAction>
+            <AlertDialogAction
+              onClick={() => {
+                const use = installChangePrompt?.to;
+                setInstallChangePrompt(null);
+                void writeQuotation(use);
+              }}
+            >
+              Save with EGP {installChangePrompt ? installChangePrompt.to.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
