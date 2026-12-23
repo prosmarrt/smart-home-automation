@@ -469,6 +469,51 @@ function drawClosingBlock(
   return y;
 }
 
+/**
+ * The payment position on an invoice: what the invoice is for, what has been paid and what is still
+ * due, said in words as well as figures. It reads the record, so a part-paid or unpaid invoice says
+ * so instead of claiming to be settled.
+ */
+function drawPaymentBlock(
+  doc: jsPDF,
+  startY: number,
+  { totalAmount, paid, remaining }: { totalAmount: number; paid: number; remaining: number },
+): number {
+  let y = startY;
+  const money = (n: number) => `EGP ${formatCurrency(Math.abs(n))}`;
+  const settled = remaining <= 0.004;
+  const overpaid = remaining < -0.004;
+
+  doc.setFontSize(11);
+  doc.setFont('helvetica', 'bold');
+  doc.text('Payment', 15, y);
+  y += 7;
+
+  doc.setFontSize(9);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`Invoice total: ${money(totalAmount)}`, 15, y);
+  y += 5;
+  doc.text(`Amount paid: ${money(paid)}`, 15, y);
+  y += 5;
+
+  doc.setFont('helvetica', 'bold');
+  doc.text(`Balance due: ${money(settled ? 0 : remaining)}`, 15, y);
+  y += 5;
+
+  const statement = settled
+    ? (overpaid
+      ? `Paid in full. Nothing is outstanding, and the account is in credit by ${money(remaining)}.`
+      : 'Paid in full. Nothing is outstanding on this invoice.')
+    : paid <= 0.004
+      ? `Unpaid. The full ${money(remaining)} is outstanding on this invoice.`
+      : `Part paid. ${money(remaining)} is still outstanding on this invoice.`;
+  doc.text(statement, 15, y);
+  y += 5;
+
+  doc.setFont('helvetica', 'normal');
+  return y;
+}
+
 export async function exportToPDF({ 
   devices, 
   rooms, 
@@ -857,19 +902,28 @@ export async function exportToPDF({
   }
   doc.setFontSize(10);
   doc.setFont('helvetica', 'bold');
-  doc.text('All devices are under warranty for 18 months from delivery date.', 15, yPosition);
-  yPosition += 8;
-
-  // An invoice is one page: client data, the items table, the total, the warranty line, and the block
-  // that closes it. The category summary, the financial summary and the terms page belong to the offer,
-  // not to the bill, so they are not built for an invoice at all.
+  // An invoice is two pages: the bill itself (client, items, total, what has been paid, the warranty
+  // line) and a closing page carrying the signature and the dates. The category summary, the financial
+  // summary page and the terms page belong to the offer, not to the bill, so they are not built for an
+  // invoice at all; the payment figures that were on the financial summary are stated here instead.
   if (isInvoice) {
-    if (yPosition + 46 > pageHeight - 15) {
+    if (yPosition + 44 > pageHeight - 40) {
       doc.addPage();
       yPosition = 20;
     }
-    yPosition += 6;
-    drawClosingBlock(doc, yPosition, { approvalDate, installationDate, warrantyStartDate, warrantyEndDate });
+    yPosition = drawPaymentBlock(doc, yPosition + 4, {
+      totalAmount: grandTotal,
+      paid: totalPaid,
+      remaining: actualDueAmount,
+    }) + 4;
+  }
+
+  doc.text('All devices are under warranty for 18 months from delivery date.', 15, yPosition);
+  yPosition += 8;
+
+  if (isInvoice) {
+    doc.addPage();
+    drawClosingBlock(doc, 20, { approvalDate, installationDate, warrantyStartDate, warrantyEndDate });
   }
 
   const categorizedSummary = getCategorizedSummary(devices, rooms, categoryLabels, weightOf);
