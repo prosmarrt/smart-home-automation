@@ -160,7 +160,7 @@ export default function QuotationViewPage() {
       return sum + subtotal + vat;
     }, 0);
 
-    const subtotalBeforeDiscount = devicesTotal + formData.commissioning_price + formData.visit_price + formData.installation_price;
+    const subtotalBeforeDiscount = devicesTotal + formData.commissioning_price + formData.visit_price + installationForSave;
     
     let discountAmount = 0;
     if (formData.discount_type && formData.discount_value > 0) {
@@ -172,7 +172,7 @@ export default function QuotationViewPage() {
     }
 
     return subtotalBeforeDiscount - discountAmount;
-  }, [quotation, formData.commissioning_price, formData.visit_price, formData.installation_price, formData.discount_type, formData.discount_value]);
+  }, [quotation, formData.commissioning_price, formData.visit_price, formData.installation_price, formData.discount_type, formData.discount_value, installationForSave]);
 
   const hasChanges = useMemo(() => {
     if (!quotation) return false;
