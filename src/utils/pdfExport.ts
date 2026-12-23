@@ -81,7 +81,7 @@ import { brandForLine } from '@/utils/brands';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { loadInstallWeightData, makeWeightOf, isInstallationOnly, installationOnlyLabel, lineInstallationAmount, lineInstallationSourceText, lineInstallationProblem } from '@/utils/installationShare';
-import { drawQuotationNote, drawArabicLine, QUOTATION_NOTE_EN_VALIDITY, QUOTATION_NOTE_AR_VALIDITY } from '@/utils/quotationNote';
+import { drawQuotationNote, drawArabicLine, drawMixedTextLine, hasArabic, latinOnly, QUOTATION_NOTE_EN_VALIDITY, QUOTATION_NOTE_AR_VALIDITY } from '@/utils/quotationNote';
 import { groupDevicesByRoom } from '@/utils/roomGroups';
 import { formatDate as formatClientDate } from '@/utils/dates';
 import type { Device, Room, ClientInfo, DiscountType, Payment } from '@/types/types';
@@ -125,6 +125,16 @@ export interface PDFExportOptions {
   categoryLabels?: Record<string, string>;
   openInNewTab?: boolean;
   targetWindow?: Window | null;
+}
+
+/**
+ * Text that jsPDF's built-in fonts can actually draw. Arabic cannot be set in those fonts, and a
+ * room, a device or a client name in Arabic used to reach the paper as mojibake; those strings print
+ * their Latin part instead. The room headers also get the real name drawn as an image on top.
+ */
+function pdfText(value: string | null | undefined): string {
+  const text = value ?? '';
+  return hasArabic(text) ? latinOnly(text) : text;
 }
 
 /**
@@ -557,17 +567,17 @@ export async function exportToPDF({
 
   if (clientInfo) {
     if (clientInfo.project_code) {
-      doc.text(`Project Code: ${clientInfo.project_code}`, 15, yPosition);
+      doc.text(`Project Code: ${pdfText(clientInfo.project_code)}`, 15, yPosition);
       yPosition += 4;
     }
-    doc.text(`Client Name: ${clientInfo.client_name || ''}`, 15, yPosition);
+    doc.text(`Client Name: ${pdfText(clientInfo.client_name)}`, 15, yPosition);
     yPosition += 4;
     if (clientInfo.phone_number) {
       doc.text(`Phone: ${clientInfo.phone_number}`, 15, yPosition);
       yPosition += 4;
     }
     if (clientInfo.address) {
-      doc.text(`Address: ${clientInfo.address}`, 15, yPosition);
+      doc.text(`Address: ${pdfText(clientInfo.address)}`, 15, yPosition);
       yPosition += 4;
     }
     if (clientInfo.last_amendment_date) {
@@ -592,18 +602,29 @@ export async function exportToPDF({
 
   // Every device lands in exactly one block: the rooms in order, then anything with no room (or a room
   // that no longer exists) in a final block, so this table always adds up to the quotation's own totals.
+  // A room name with Arabic in it cannot be set in jsPDF's built-in fonts: the glyphs come out as
+  // mojibake. Those headers print their Latin part as text (so the row is never corrupted) and the
+  // whole name is drawn over it as an image further down, when a canvas is available to shape it.
+  const arabicRoomHeaders: { rowIndex: number; name: string }[] = [];
+
   groupDevicesByRoom(devices, rooms).forEach(group => {
     const roomDevices = group.devices;
 
+    const roomName = group.name.toUpperCase();
+    const roomNameForCell = hasArabic(roomName) ? (latinOnly(roomName) || 'ROOM') : roomName;
+    if (hasArabic(roomName)) {
+      arabicRoomHeaders.push({ rowIndex: tableData.length, name: roomName });
+    }
+
     tableData.push([
-      { content: group.name.toUpperCase(), colSpan: 7, styles: { fillColor: [66, 139, 202], textColor: [255, 255, 255], fontStyle: 'bold' } }
+      { content: roomNameForCell, colSpan: 7, styles: { fillColor: [66, 139, 202], textColor: [255, 255, 255], fontStyle: 'bold' } }
     ]);
 
     let roomDevicesSubtotal = 0;
     let roomDevicesVAT = 0;
 
     roomDevices.forEach(device => {
-      const label = getDeviceLabel(device, rooms, categoryLabels);
+      const label = pdfText(getDeviceLabel(device, rooms, categoryLabels));
       
       // For cables, use cable_length instead of quantity
       const effectiveQuantity = device.category === 'cat6_cable' && device.cable_length 
@@ -694,7 +715,7 @@ export async function exportToPDF({
 
     const roomGrandTotal = roomDevicesTotal + roomServiceFee;
     tableData.push([
-      { content: `${group.name.toUpperCase()} Total`, colSpan: 6, styles: { fontStyle: 'bold', halign: 'right', fillColor: [230, 230, 230] } },
+      { content: `${pdfText(group.name.toUpperCase())} Total`, colSpan: 6, styles: { fontStyle: 'bold', halign: 'right', fillColor: [230, 230, 230] } },
       { content: `EGP ${formatCurrency(roomGrandTotal)}`, styles: { fontStyle: 'bold', fillColor: [230, 230, 230] } }
     ]);
   });
@@ -763,6 +784,16 @@ export async function exportToPDF({
       4: { cellWidth: moneyW, halign: 'right' },  // Subtotal
       5: { cellWidth: 12, halign: 'center' },  // VAT
       6: { cellWidth: moneyW, halign: 'right' }   // Total
+    },
+    didDrawCell: (data) => {
+      if (data.section !== 'body') return;
+      const header = arabicRoomHeaders.find((h) => h.rowIndex === data.row.index);
+      if (!header) return;
+      drawMixedTextLine(doc, header.name, data.cell.x + 2, data.cell.y + 1.6, data.cell.width - 4, data.cell.styles.fontSize || 8, {
+        bold: true,
+        color: '#ffffff',
+        background: '#428bca',
+      });
     }
   });
 
@@ -808,7 +839,7 @@ export async function exportToPDF({
     doc.setFillColor(240, 240, 240);
     doc.rect(15, yPosition - 5, pageWidth - 30, 8, 'F');
     doc.setTextColor(66, 139, 202);
-    doc.text(group.name, 17, yPosition);
+    doc.text(pdfText(group.name), 17, yPosition);
     doc.setTextColor(0, 0, 0);
     yPosition += 10;
 
@@ -821,7 +852,7 @@ export async function exportToPDF({
     ]);
 
     groupTableData.push([
-      { content: `${group.name} Subtotal`, styles: { fontStyle: 'bold', fillColor: [245, 245, 245] } } as any,
+      { content: `${pdfText(group.name)} Subtotal`, styles: { fontStyle: 'bold', fillColor: [245, 245, 245] } } as any,
       { content: group.devices.reduce((sum, d) => sum + d.count, 0).toString(), styles: { fontStyle: 'bold', fillColor: [245, 245, 245], halign: 'center' } } as any,
       { content: `EGP ${formatCurrency(group.subtotal)}`, styles: { fontStyle: 'bold', fillColor: [245, 245, 245], halign: 'right' } } as any
     ]);

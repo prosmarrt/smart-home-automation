@@ -104,6 +104,88 @@ function quotationNoteLayout(doc: jsPDF, pageWidth: number) {
   return { margin, boxW, pad, innerW, sizePt, lineH, arabic, englishLines, arabicH, englishH, boxH };
 }
 
+/**
+ * Whether a string carries Arabic script, which jsPDF's built-in fonts cannot draw.
+ */
+export function hasArabic(text: string | null | undefined): boolean {
+  return typeof text === 'string' && /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(text);
+}
+
+/**
+ * The same text with its Arabic runs removed, for a PDF that has no way to draw them: a room called
+ * "RECEPTION (الريسبشن)" prints as "RECEPTION". Corrupted characters are worse than no Arabic.
+ */
+export function latinOnly(text: string): string {
+  return text
+    .replace(/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+/g, '')
+    .replace(/\(\s*[-–—/]?\s*\)/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/[\s([\-–—/]+$/, '')
+    .trim();
+}
+
+/**
+ * A line that mixes Arabic and Latin - a room name such as "RECEPTION (الريسبشن)" - drawn as an
+ * image: the browser shapes and orders the text correctly, and the picture goes into the PDF.
+ * Returns the height it drew in millimetres, or 0 when there is no canvas (a headless render), in
+ * which case the caller's Latin-only text is what the page keeps.
+ */
+export function drawMixedTextLine(
+  doc: jsPDF,
+  text: string,
+  x: number,
+  y: number,
+  width: number,
+  sizePt: number,
+  opts: { bold?: boolean; color?: string; background?: string } = {},
+): number {
+  const { bold = true, color = '#ffffff', background = '#428bca' } = opts;
+  const family = "'Segoe UI', Tahoma, 'Noto Naskh Arabic', 'Traditional Arabic', Arial, sans-serif";
+  const font = `${bold ? '700 ' : ''}${sizePt}px ${family}`;
+  const scale = 4;
+  const widthPt = width / PT_TO_MM;
+
+  let canvas: HTMLCanvasElement;
+  try {
+    canvas = document.createElement('canvas');
+  } catch {
+    return 0;
+  }
+  const probe = canvas.getContext('2d');
+  if (!probe) return 0;
+
+  // shrink to fit the cell rather than overflow it
+  let size = sizePt;
+  probe.font = font;
+  const measured = probe.measureText(text).width;
+  if (measured > widthPt - 2) {
+    size = Math.max(5, sizePt * ((widthPt - 2) / measured));
+  }
+  const fitted = `${bold ? '700 ' : ''}${size}px ${family}`;
+  probe.font = fitted;
+  const lineH = size * 1.5;
+
+  canvas.width = Math.ceil(widthPt * scale);
+  canvas.height = Math.ceil(lineH * scale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return 0;
+
+  ctx.scale(scale, scale);
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, canvas.width / scale, canvas.height / scale);
+  ctx.font = fitted;
+  ctx.fillStyle = color;
+  ctx.textBaseline = 'middle';
+  // left to right, so the browser's own bidi ordering places the Arabic run inside the Latin line
+  ctx.direction = 'ltr';
+  ctx.textAlign = 'left';
+  ctx.fillText(text, 1, lineH / 2);
+
+  const heightPt = canvas.height / scale;
+  doc.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', x, y, width, heightPt * PT_TO_MM);
+  return heightPt * PT_TO_MM;
+}
+
 /** Draws one Arabic line as an image at (x, y) and returns its height in millimetres. */
 export function drawArabicLine(doc: jsPDF, text: string, x: number, y: number, width: number, sizePt = 9): number {
   const img = arabicLineImage(text, width / PT_TO_MM, sizePt, true, NOTE_RED);  // white page background
