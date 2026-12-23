@@ -1163,19 +1163,23 @@ export async function exportToPDF({
     yPosition += 10;
   }
   
-  // Offer Validity - the same clause as the Brief Quotation, both taken from quotationNote.ts
-  doc.setFontSize(12);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Offer Validity:', 15, yPosition);
-  yPosition += 8;
-  
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-  const validityLines = doc.splitTextToSize(QUOTATION_NOTE_EN_VALIDITY, pageWidth - 30);
-  doc.text(validityLines, 15, yPosition);
-  yPosition += validityLines.length * 6;
-  yPosition += drawArabicLine(doc, QUOTATION_NOTE_AR_VALIDITY, 15, yPosition - 1, pageWidth - 30, 9) + 9;
-  
+  // Offer Validity - the same clause as the Brief Quotation, both taken from quotationNote.ts.
+  // An invoice is not an offer: nothing on it is still open for a week at a moving price, so this
+  // block belongs to quotations only.
+  if (!isInvoice) {
+    doc.setFontSize(12);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Offer Validity:', 15, yPosition);
+    yPosition += 8;
+
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    const validityLines = doc.splitTextToSize(QUOTATION_NOTE_EN_VALIDITY, pageWidth - 30);
+    doc.text(validityLines, 15, yPosition);
+    yPosition += validityLines.length * 6;
+    yPosition += drawArabicLine(doc, QUOTATION_NOTE_AR_VALIDITY, 15, yPosition - 1, pageWidth - 30, 9) + 9;
+  }
+
   // Prices Do Not Include
   doc.setFontSize(12);
   doc.setFont('helvetica', 'bold');
