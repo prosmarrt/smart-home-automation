@@ -111,15 +111,22 @@ export function matchItem(device: Device, items: ICUItem[]): ICUItem | undefined
   };
 
   const inOwnCategory = bestIn((it) => it.device_category === device.category);
-  if (inOwnCategory) return inOwnCategory;
+  // The item's own rule, pinned to its name, is the best match there is. Nothing may override it.
+  if (inOwnCategory && normaliseName(inOwnCategory.device_name) !== null) return inOwnCategory;
 
-  // The line's own category has no rule for it. That happens when an item entered under one category
-  // is later filed under another: the line keeps the category it was entered with, and its rule moved
-  // with the item, so the line would otherwise price installation at nothing. Fall back to the rule
-  // pinned to this exact item name in any category. Only a name pin can carry across categories - a
-  // catch-all rule is never borrowed, so no line picks up another category's default.
-  if (name === null) return undefined;
-  return bestIn((it) => it.device_category !== device.category && normaliseName(it.device_name) === name);
+  // Otherwise the only rule the line's own category offers is a catch-all, or there is none at all.
+  // That is what happens when an item entered under one category is later filed under another: the
+  // line keeps the category it was entered with, the rule moves with the item, and the line is left
+  // priced by a catch-all (a quarter unit for a cable, say) or by nothing. A rule pinned to this
+  // exact item name in any category is more specific than a catch-all, so it wins. Only a name pin
+  // carries across categories - another category's catch-all is never borrowed.
+  if (name !== null) {
+    const pinnedElsewhere = bestIn(
+      (it) => it.device_category !== device.category && normaliseName(it.device_name) === name,
+    );
+    if (pinnedElsewhere) return pinnedElsewhere;
+  }
+  return inOwnCategory;
 }
 
 // ── What a rule charges ───────────────────────────────────────────────────
