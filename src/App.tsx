@@ -54,6 +54,10 @@ const App: React.FC = () => {
               </Routes>
             </Suspense>
           </main>
+          {/* The build he is running, readable off the screen and quoted back when something looks wrong. */}
+          <div className="fixed bottom-1 right-2 z-50 select-none pointer-events-none text-[10px] leading-none text-muted-foreground/70">
+            {__BUILD_STAMP__}
+          </div>
         </div>
         <Toaster />
       </AuthProvider>
