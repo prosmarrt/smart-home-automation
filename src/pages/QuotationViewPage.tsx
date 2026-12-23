@@ -136,6 +136,9 @@ export default function QuotationViewPage() {
   // row is not his figure, however much it looks like one - the old check compared the box with the row,
   // which a value loaded from the row always passes, so no quotation ever prompted.
   const [installationDirty, setInstallationDirty] = useState(false);
+  // What the last "Recalculate from ICU rules" press changed, shown under the fee until the next one.
+  const [recalcNote, setRecalcNote] = useState<{ from: number; to: number } | null>(null);
+  const [isRecalculating, setIsRecalculating] = useState(false);
   useEffect(() => {
     let cancelled = false;
     const devices = (quotation?.devices_data as Device[]) || [];
@@ -566,6 +569,35 @@ export default function QuotationViewPage() {
     const saved = await quotationsApi.update(id, formPayloadFor(quotation, installationOverride));
     setQuotation(saved);
     return saved;
+  };
+
+  /**
+   * Fill the fee with the figure the ICU rules produce, in the box he can see, and change nothing in the
+   * database. It uses the same calculation the builder uses, writes into the same form state the input
+   * and the save read, so pressing it and then saving writes exactly what he saw.
+   */
+  const handleRecalculateInstallation = async () => {
+    if (!quotation) return;
+    const devices = (quotation.devices_data as Device[]) || [];
+    if (devices.length === 0) {
+      toast({ title: 'Nothing to price', description: 'This quotation has no items on it yet.', variant: 'destructive' });
+      return;
+    }
+    setIsRecalculating(true);
+    try {
+      const computed = await fetchAndComputeICUTotal(devices);
+      const to = Number(computed.finalTotal) || 0;
+      const from = Number(formData.installation_price) || 0;
+      setRulesInstallation(to);
+      setFormData((prev) => ({ ...prev, installation_price: to }));
+      setInstallationDirty(true);
+      setRecalcNote({ from, to });
+      toast({ title: 'Installation recalculated', description: `EGP ${from.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} to EGP ${to.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Save to keep it.` });
+    } catch (error) {
+      toast({ title: 'Could not recalculate', description: error instanceof Error ? error.message : 'Unknown error', variant: 'destructive' });
+    } finally {
+      setIsRecalculating(false);
+    }
   };
 
   const handleSaveQuotation = async () => {
@@ -1805,6 +1837,24 @@ export default function QuotationViewPage() {
                           disabled={isReadOnly}
                         />
                       </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={handleRecalculateInstallation}
+                          disabled={isReadOnly || isRecalculating}
+                          title="احسب من قواعد التركيبة"
+                        >
+                          {isRecalculating ? 'Calculating…' : 'Recalculate from ICU rules'}
+                        </Button>
+                        <span className="text-xs text-muted-foreground" dir="rtl">احسب من قواعد التركيبة</span>
+                      </div>
+                      {recalcNote && (
+                        <p className="text-xs font-medium text-foreground">
+                          Installation: {recalcNote.from.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {'\u2192'} {recalcNote.to.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </p>
+                      )}
                       {rulesInstallation !== null && Math.abs(rulesInstallation - formData.installation_price) >= 0.01 && (
                         <p className="text-xs text-amber-700 dark:text-amber-500">
                           The ICU rules price this quotation's installation at EGP {rulesInstallation.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
