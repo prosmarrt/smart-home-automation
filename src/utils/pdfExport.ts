@@ -1058,11 +1058,11 @@ export async function exportToPDF({
   doc.setFontSize(11);
   doc.setFont('helvetica', 'normal');
   
+  // An invoice carries no terms page, so nothing is enclosed with it: the line pointing at an enclosed
+  // disclaimer was removed from this page rather than left pointing at a page that is not there.
   const acceptanceText = isInvoice ? [
     'This invoice represents the final billing for services and products provided.',
     'Payment is due according to the agreed terms and conditions.',
-    '',
-    'The enclosed disclaimer is an integral part of this invoice.',
     '',
     'Please retain this invoice for your records.'
   ] : [
