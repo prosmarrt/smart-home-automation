@@ -40,6 +40,7 @@ import { isInstallationOnly, loadInstallWeightData, lineInstallationAmount, line
 import type { InstallWeightData } from '@/utils/installationShare';
 import { brandForLine } from '@/utils/brands';
 import { formatEGP } from '@/utils/money';
+import { WARRANTY_MONTHS, INSTALLATION_DATE_REQUIRED, addMonths, installationDateFor, warrantyFromInstallation } from '@/utils/warrantyDates';
 
 export default function QuotationViewPage() {
   const { id } = useParams<{ id: string }>();
@@ -58,6 +59,8 @@ export default function QuotationViewPage() {
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
   const [deletingPaymentId, setDeletingPaymentId] = useState<string | null>(null);
   const [currentLanguage, setCurrentLanguage] = useState<QuotationLanguage>('en');
+  // What the screen says about the warranty dates it just filled or deliberately left alone.
+  const [warrantyNote, setWarrantyNote] = useState<string | null>(null);
   const [priceChange, setPriceChange] = useState<PriceChange | null>(null);
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [showApproveDialog, setShowApproveDialog] = useState(false);
@@ -94,6 +97,8 @@ export default function QuotationViewPage() {
     client_approval: false,
     approval_date: '',
     installation_date: '',
+    warranty_start_date: '',
+    warranty_end_date: '',
     project_code: '',
     client_name: '',
     client_address: '',
@@ -215,10 +220,20 @@ export default function QuotationViewPage() {
 
   useEffect(() => {
     if (quotation) {
+      // A row with an installation date but no warranty dates (saved before they were filled, or
+      // before the date was set) gets them from the installation date here, and the screen says
+      // so: what he sees is then what Save writes, never a value only the code knows about.
+      const storedStart = quotation.warranty_start_date || '';
+      const storedEnd = quotation.warranty_end_date || '';
+      const derived = !storedStart && !storedEnd
+        ? warrantyFromInstallation(quotation.installation_date)
+        : null;
       setFormData({
         client_approval: quotation.client_approval,
         approval_date: quotation.approval_date || '',
         installation_date: quotation.installation_date || '',
+        warranty_start_date: storedStart || derived?.start || '',
+        warranty_end_date: storedEnd || derived?.end || '',
         project_code: quotation.project_code,
         client_name: quotation.client_name || '',
         client_address: quotation.client_address || '',
@@ -229,6 +244,11 @@ export default function QuotationViewPage() {
         discount_type: quotation.discount_type as any || null,
         discount_value: quotation.discount_value || 0,
       });
+      setWarrantyNote(
+        derived
+          ? `Warranty dates filled from the installation date: start ${formatDate(derived.start)}, end ${formatDate(derived.end)}. Save to keep them.`
+          : null,
+      );
       setCurrentLanguage(quotation.language || 'en');
     }
   }, [quotation]);
@@ -457,6 +477,49 @@ export default function QuotationViewPage() {
     }
   };
 
+  /**
+   * The row a save writes: the whole Overview form, including the two warranty dates, with the
+   * totals recomputed because the fees and the discount live in that same form.
+   */
+  const formPayloadFor = (current: Quotation): Partial<Omit<Quotation, 'id' | 'user_id' | 'created_at' | 'updated_at'>> => {
+    const devicesTotal = ((current.devices_data as Device[]) || []).reduce((sum, device) => {
+      const price = device.unit_price || 0;
+      const quantity = device.quantity || 1;
+      const subtotal = price * quantity;
+      const vat = subtotal * ((device.vat_rate || 0) / 100);
+      return sum + subtotal + vat;
+    }, 0);
+
+    const subtotalBeforeDiscount = devicesTotal + formData.commissioning_price + formData.visit_price + formData.installation_price;
+
+    let discountAmount = 0;
+    if (formData.discount_type && formData.discount_value > 0) {
+      discountAmount = formData.discount_type === 'percentage'
+        ? subtotalBeforeDiscount * (formData.discount_value / 100)
+        : formData.discount_value;
+    }
+
+    const totalAmount = subtotalBeforeDiscount - discountAmount;
+
+    return {
+      ...formData,
+      approval_date: formData.approval_date || null,
+      installation_date: formData.installation_date || null,
+      warranty_start_date: formData.warranty_start_date || null,
+      warranty_end_date: formData.warranty_end_date || null,
+      total_amount: totalAmount,
+      remaining_balance: totalAmount - current.total_paid,
+    };
+  };
+
+  /** Write the Overview form to the row and hand back the saved row. Throws when the save fails. */
+  const persistQuotationForm = async (): Promise<Quotation> => {
+    if (!quotation || !id) throw new Error('Nothing to save');
+    const saved = await quotationsApi.update(id, formPayloadFor(quotation));
+    setQuotation(saved);
+    return saved;
+  };
+
   const handleSaveQuotation = async () => {
     if (!quotation || !id) return;
 
@@ -473,37 +536,8 @@ export default function QuotationViewPage() {
 
     setIsSaving(true);
     try {
-      // Calculate new total amount
-      const devicesTotal = ((quotation.devices_data as Device[]) || []).reduce((sum, device) => {
-        const price = device.unit_price || 0;
-        const quantity = device.quantity || 1;
-        const subtotal = price * quantity;
-        const vat = subtotal * ((device.vat_rate || 0) / 100);
-        return sum + subtotal + vat;
-      }, 0);
+      await persistQuotationForm();
 
-      const subtotalBeforeDiscount = devicesTotal + formData.commissioning_price + formData.visit_price + formData.installation_price;
-      
-      let discountAmount = 0;
-      if (formData.discount_type && formData.discount_value > 0) {
-        if (formData.discount_type === 'percentage') {
-          discountAmount = subtotalBeforeDiscount * (formData.discount_value / 100);
-        } else {
-          discountAmount = formData.discount_value;
-        }
-      }
-
-      const newTotalAmount = subtotalBeforeDiscount - discountAmount;
-      const newRemainingBalance = newTotalAmount - quotation.total_paid;
-
-      await quotationsApi.update(id, {
-        ...formData,
-        approval_date: formData.approval_date || null,
-        installation_date: formData.installation_date || null,
-        total_amount: newTotalAmount,
-        remaining_balance: newRemainingBalance,
-      });
-      
       toast({
         title: 'Success',
         description: 'Quotation saved successfully',
@@ -807,10 +841,14 @@ export default function QuotationViewPage() {
   const handleConvertToInvoice = async () => {
     if (!id || !quotation) return;
 
-    if (!quotation.installation_date) {
+    // A date he has typed into the form is a date he has set, saved or not. The guard therefore
+    // judges what the screen holds, not the copy the row happens to carry: that mismatch is what
+    // asked him to set a date he had already entered.
+    const installationDate = installationDateFor(quotation.installation_date, formData.installation_date);
+    if (!installationDate) {
       toast({
         title: 'Cannot Convert',
-        description: 'Set the installation date first (Overview tab, Installation & Warranty). The 18-month warranty is calculated from it, and once the invoice is frozen the date cannot be edited.',
+        description: INSTALLATION_DATE_REQUIRED,
         variant: 'destructive',
       });
       return;
@@ -826,6 +864,18 @@ export default function QuotationViewPage() {
     }
 
     try {
+      // The invoice freezes what the client was given: the installation date and the warranty it
+      // fills are written to the row first, then the number is assigned to that same row.
+      const saved = await persistQuotationForm();
+      if (!saved.installation_date) {
+        toast({
+          title: 'Cannot Convert',
+          description: INSTALLATION_DATE_REQUIRED,
+          variant: 'destructive',
+        });
+        return;
+      }
+
       const invoiceNumber = await quotationsApi.convertToInvoice(id);
 
       // Conversion is the hand-over moment: the quotation is saved, numbered and locked, so the record
@@ -1499,27 +1549,70 @@ export default function QuotationViewPage() {
                     <Input
                       type="date"
                       value={formData.installation_date}
-                      onChange={(e) => setFormData({ ...formData, installation_date: e.target.value })}
+                      onChange={(e) => {
+                        const installationDate = e.target.value;
+                        const derived = warrantyFromInstallation(installationDate);
+                        if (!derived) {
+                          setWarrantyNote(null);
+                          setFormData({
+                            ...formData,
+                            installation_date: installationDate,
+                            ...(installationDate ? {} : { warranty_start_date: '', warranty_end_date: '' }),
+                          });
+                          return;
+                        }
+                        // A start he typed is his: fill only the empty ones, and say what was kept.
+                        if (formData.warranty_start_date) {
+                          setWarrantyNote(`Warranty start stays at ${formatDate(formData.warranty_start_date)} because it is already set. Clear it to fill it from the installation date.`);
+                          setFormData({ ...formData, installation_date: installationDate });
+                          return;
+                        }
+                        setWarrantyNote(`Warranty starts ${formatDate(derived.start)}, the day after installation, and ends ${formatDate(derived.end)}.`);
+                        setFormData({
+                          ...formData,
+                          installation_date: installationDate,
+                          warranty_start_date: derived.start,
+                          warranty_end_date: derived.end,
+                        });
+                      }}
                       disabled={isReadOnly}
                     />
                   </div>
                   <div className="space-y-2">
                     <Label>Warranty Start Date</Label>
                     <Input
-                      value={formatDate(quotation.warranty_start_date)}
-                      disabled
-                      className="bg-muted"
+                      type="date"
+                      value={formData.warranty_start_date}
+                      onChange={(e) => {
+                        const start = e.target.value;
+                        if (!start) {
+                          setWarrantyNote(null);
+                          setFormData({ ...formData, warranty_start_date: '', warranty_end_date: '' });
+                          return;
+                        }
+                        const end = addMonths(start, WARRANTY_MONTHS);
+                        setWarrantyNote(`Warranty ends ${formatDate(end)}, ${WARRANTY_MONTHS} months after the start.`);
+                        setFormData({ ...formData, warranty_start_date: start, warranty_end_date: end });
+                      }}
+                      disabled={isReadOnly}
                     />
                   </div>
                   <div className="space-y-2">
                     <Label>Warranty End Date</Label>
                     <Input
-                      value={formatDate(quotation.warranty_end_date)}
-                      disabled
-                      className="bg-muted"
+                      type="date"
+                      value={formData.warranty_end_date}
+                      onChange={(e) => {
+                        setWarrantyNote(null);
+                        setFormData({ ...formData, warranty_end_date: e.target.value });
+                      }}
+                      disabled={isReadOnly}
                     />
                   </div>
                 </div>
+                {warrantyNote && (
+                  <p className="mt-2 text-xs text-muted-foreground">{warrantyNote}</p>
+                )}
               </div>
 
               <Separator />
