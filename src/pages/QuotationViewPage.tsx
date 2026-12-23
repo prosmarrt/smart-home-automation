@@ -132,6 +132,10 @@ export default function QuotationViewPage() {
   // builder uses. Shown next to the fee so it can be checked before saving, and written on save when the
   // fee on screen is the one the row already holds (i.e. he has not typed a fee of his own).
   const [rulesInstallation, setRulesInstallation] = useState<number | null>(null);
+  // True only when he has actually typed in the fee box in this session. A fee that arrived from the
+  // row is not his figure, however much it looks like one - the old check compared the box with the row,
+  // which a value loaded from the row always passes, so no quotation ever prompted.
+  const [installationDirty, setInstallationDirty] = useState(false);
   useEffect(() => {
     let cancelled = false;
     const devices = (quotation?.devices_data as Device[]) || [];
@@ -145,10 +149,9 @@ export default function QuotationViewPage() {
   // The fee that will actually be written: a fee he typed wins, otherwise the rules price it.
   const installationForSave = useMemo(() => {
     if (!quotation) return formData.installation_price;
-    const typedByHand = formData.installation_price !== quotation.installation_price;
-    if (typedByHand) return formData.installation_price;
+    if (installationDirty) return formData.installation_price;
     return rulesInstallation ?? formData.installation_price;
-  }, [quotation, formData.installation_price, rulesInstallation]);
+  }, [quotation, formData.installation_price, installationDirty, rulesInstallation]);
 
   // Calculate new total amount based on edited commissioning/installation fees
   const calculatedTotal = useMemo(() => {
@@ -256,6 +259,7 @@ export default function QuotationViewPage() {
       const derived = !storedStart && !storedEnd
         ? warrantyFromInstallation(quotation.installation_date)
         : null;
+      setInstallationDirty(false);
       setFormData({
         client_approval: quotation.client_approval,
         approval_date: quotation.approval_date || '',
@@ -580,11 +584,27 @@ export default function QuotationViewPage() {
 
     // A save that would move the stored installation fee stops here and asks him first: an old
     // quotation is never re-priced behind his back, even when the new figure is the right one.
-    const stored = quotation.installation_price ?? 0;
-    const typedByHand = formData.installation_price !== quotation.installation_price;
-    if (!typedByHand && rulesInstallation !== null && Math.abs(rulesInstallation - stored) >= 0.01) {
-      setInstallChangePrompt({ from: stored, to: rulesInstallation });
-      return;
+    const stored = Number(quotation.installation_price) || 0;
+    if (!installationDirty) {
+      // Work it out now if the earlier attempt did not manage it, so the prompt is never skipped just
+      // because a background fetch failed.
+      let rules = rulesInstallation;
+      if (rules === null) {
+        const devices = (quotation.devices_data as Device[]) || [];
+        if (devices.length > 0) {
+          try {
+            const computed = await fetchAndComputeICUTotal(devices);
+            rules = Number(computed.finalTotal) || 0;
+            setRulesInstallation(rules);
+          } catch {
+            rules = null;
+          }
+        }
+      }
+      if (rules !== null && Math.abs(Number(rules) - stored) >= 0.01) {
+        setInstallChangePrompt({ from: stored, to: Number(rules) });
+        return;
+      }
     }
 
     await writeQuotation();
@@ -1774,6 +1794,7 @@ export default function QuotationViewPage() {
                           onChange={(e) => {
                             const value = e.target.value === '' ? 0 : parseFloat(e.target.value);
                             if (!isNaN(value) && value >= 0) {
+                              setInstallationDirty(true);
                               setFormData({ 
                                 ...formData, 
                                 installation_price: value
@@ -1787,7 +1808,7 @@ export default function QuotationViewPage() {
                       {rulesInstallation !== null && Math.abs(rulesInstallation - formData.installation_price) >= 0.01 && (
                         <p className="text-xs text-amber-700 dark:text-amber-500">
                           The ICU rules price this quotation's installation at EGP {rulesInstallation.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          {formData.installation_price === quotation?.installation_price
+                          {!installationDirty
                             ? ' - saving will use that figure unless you type one.'
                             : ' - the fee you typed will be kept.'}
                         </p>
