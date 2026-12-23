@@ -63,13 +63,24 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
   const { toast } = useToast();
 
   const GANGS: SwitchGang[] = ['1','2','3','4','5','6','7','8'];
+
+  // One map from the Switch Type dropdown to the price category. Every place in this section that needs
+  // the category reads it here, so a type can never be offered without its category being priced and
+  // saved, and a category can never exist in the price list without a way to reach it.
+  const SWITCH_TYPE_CATEGORY: Record<string, DeviceCategory> = {
+    mini: 'mini_switch',
+    touch: 'touch_switch',
+    mechanical: 'mechanical_switch',
+    mechanical_shutter: 'mechanical_shutter_switch',
+  };
+  const categoryForType = (type: string): DeviceCategory => SWITCH_TYPE_CATEGORY[type] ?? 'touch_switch';
   const sheet = useSheetProducts('switches', refreshKey);
   const familyKey = switchType.startsWith('x:') ? switchType.slice(2) : '';
   const familyName = familyKey ? sheet.nameOf(familyKey) : '';
-  const category: DeviceCategory = familyKey ? 'custom_device' : switchType === 'mini' ? 'mini_switch' : 'touch_switch';
+  const category: DeviceCategory = familyKey ? 'custom_device' : categoryForType(switchType);
   const { types: builtinTypes, rows: priceRows } = useDeviceTypes(category, protocol, gang, refreshKey);
   const chosenBrand = brand === 'none' ? '' : brand;
-  const switchRows = priceRows.filter((r) => r.category === 'mini_switch' || r.category === 'touch_switch');
+  const switchRows = priceRows.filter((r) => Object.values(SWITCH_TYPE_CATEGORY).includes(r.category as DeviceCategory));
   // the rows of the product being added: a built-in switch line, or a switch family that came from the sheet
   const productRows: DevicePrice[] = familyKey ? sheet.rowsOf(familyKey) : switchRows.filter((r) => r.category === category);
   // the Type list follows the brand: with a brand picked, only the types his own price list has for that brand are offered
@@ -107,8 +118,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
   // built-in switches + the switch families that come from the price sheet (matched by their name)
   const familyNames = new Set(sheet.products.map((p) => p.key));
   const switchDevices = devices.filter(d => 
-    d.category === 'mini_switch' || 
-    d.category === 'touch_switch' ||
+    (Object.values(SWITCH_TYPE_CATEGORY) as string[]).includes(String(d.category)) ||
     (d.category === 'custom_device' && familyNames.has(String(d.custom_name ?? '').trim().toLowerCase()))
   );
 
@@ -130,7 +140,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
       setUnitPrice(sheet.priceOf(familyKey, protocol, gang, deviceType));
       return;
     }
-    const category: DeviceCategory = switchType === 'mini' ? 'mini_switch' : 'touch_switch';
+    const category: DeviceCategory = categoryForType(switchType);
 
     if (deviceType) {
       setUnitPrice(findPrice(priceScope, { category, protocol, gang, intercom_type: deviceType }));
@@ -160,7 +170,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
     }
 
     try {
-      const category: DeviceCategory = familyKey ? 'custom_device' : switchType === 'mini' ? 'mini_switch' : 'touch_switch';
+      const category: DeviceCategory = familyKey ? 'custom_device' : categoryForType(switchType);
       
       if (isEditMode) {
         // In edit mode, create device object without API call
@@ -402,6 +412,8 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
 
   const getSwitchLabel = (device: Device) => {
     if (device.category === 'custom_device') return device.custom_name || 'Switch';
+    if (device.category === 'mechanical_switch') return getLabel('mechanical_switch');
+    if (device.category === 'mechanical_shutter_switch') return getLabel('mechanical_shutter_switch');
     const isMini = device.category === 'mini_switch' || device.category === 'mini_shutter_switch';
     const type = isMini ? 'Mini Light' : 'Touch Light';
     return `${type} Switch`; // gang and type are shown on the line below, not in the name
@@ -426,6 +438,8 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
                 <SelectContent>
                   <SelectItem value="mini">{plainLabel(getLabel('mini_switch'))}</SelectItem>
                   <SelectItem value="touch">{plainLabel(getLabel('touch_switch'))}</SelectItem>
+                  <SelectItem value="mechanical">{plainLabel(getLabel('mechanical_switch'))}</SelectItem>
+                  <SelectItem value="mechanical_shutter">{plainLabel(getLabel('mechanical_shutter_switch'))}</SelectItem>
                   {sheet.products.map((p) => (
                     <SelectItem key={p.key} value={`x:${p.key}`}>{p.name}</SelectItem>
                   ))}
@@ -536,7 +550,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
               <ModelAutocomplete
                 value={model}
                 onChange={setModel}
-                category={familyKey ? 'mini_switch' : switchType === 'mini' ? 'mini_switch' : 'touch_switch'}
+                category={familyKey ? 'mini_switch' : categoryForType(switchType)}
                 brand={brand}
                 placeholder="Enter or select model number"
               />

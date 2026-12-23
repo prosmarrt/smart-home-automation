@@ -26,18 +26,13 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { toast } from 'sonner';
+import { CATEGORY_LABELS } from '@/utils/categoryLabels';
 import { Plus, Pencil, Trash2, Settings, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
 
-const DEVICE_CATEGORIES = [
-  'mini_switch', 'touch_switch', 'shutter_switch', 'smart_shutter_switch',
-  'mini_shutter_switch', 'touch_shutter_switch', 'curtain_switch', 'curtain_motor',
-  'mechanical_switch', 'mechanical_shutter_switch',
-  'ir_remote', 'motion_sensor', 'presence_sensor', 'door_window_sensor',
-  'water_leak_sensor', 'gas_sensor', 'smoke_sensor', 'gas_valve', 'water_valve',
-  'zigbee_hub', 'matter_hub', 'camera', 'wifi_camera', 'smart_lock',
-  'intercom', 'access_point', 'repeater', 'mesh_wifi', 'network_switch',
-  'central_control', 'voice_assistant', 'custom_device',
-];
+// One source of truth: every category the app has a name for. The ICU panel used to carry its own list,
+// which drifted from the price list (it offered "door_window_sensor" and knew nothing of scene_switch,
+// doorbell, hdd or memory_card). A category that exists in the data can no longer be missing here.
+const DEVICE_CATEGORIES = Object.keys(CATEGORY_LABELS).filter((key) => !key.startsWith('group_'));
 
 const GANG_OPTIONS = ['', '1', '2', '3', '4', '5', '6', '7', '8'];
 
@@ -333,7 +328,7 @@ export default function ICUDatabaseManager() {
                 <Select value={form.device_category} onValueChange={v => setForm(p => ({ ...p, device_category: v }))}>
                   <SelectTrigger className="text-xs"><SelectValue /></SelectTrigger>
                   <SelectContent className="max-h-60">
-                    {DEVICE_CATEGORIES.map(c => <SelectItem key={c} value={c} className="text-xs">{c}</SelectItem>)}
+                    {DEVICE_CATEGORIES.map(c => <SelectItem key={c} value={c} className="text-xs">{CATEGORY_LABELS[c] ?? c}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>

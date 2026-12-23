@@ -926,7 +926,7 @@ export default function PricingManagement() {
                     <div className="flex-1">
                       <p className="font-medium text-foreground">{getPriceLabel(price)}</p>
                       <p className="text-sm text-muted-foreground">
-                        Category: {categoryLabels[price.category]}
+                        Category: {categoryLabels[price.category] || price.category}
                       </p>
                       {price.brand && (
                         <p className="text-sm text-muted-foreground">
