@@ -1,5 +1,6 @@
 import type { Payment, Quotation } from '@/types/types';
 import { formatAmount2 } from '@/utils/money';
+import { formatDate as formatReceiptDate } from '@/utils/dates';
 
 const esc = (v: unknown) =>
   String(v ?? '')
@@ -35,7 +36,7 @@ export function printPaymentReceipt(quotation: Quotation, payment: Payment, paym
   const paidSoFar = upTo.reduce((s, p) => s + p.amount, 0);
   const remaining = Math.max(0, quotation.total_amount - paidSoFar);
   const receiptNo = getReceiptNumber(quotation, payment, payments);
-  const date = new Date(payment.payment_date).toLocaleDateString('en-GB');
+  const date = formatReceiptDate(payment.payment_date, 'numeric');
   const logo = new URL(`${import.meta.env.BASE_URL}prosmart-logo.png`, window.location.origin).href;
 
   const row = (ar: string, en: string, val: string, cls = '') =>

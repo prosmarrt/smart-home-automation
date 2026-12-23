@@ -83,6 +83,7 @@ import autoTable from 'jspdf-autotable';
 import { loadInstallWeightData, makeWeightOf, isInstallationOnly, installationOnlyLabel, lineInstallationAmount, lineInstallationSourceText, lineInstallationProblem } from '@/utils/installationShare';
 import { drawQuotationNote, drawArabicLine, QUOTATION_NOTE_EN_VALIDITY, QUOTATION_NOTE_AR_VALIDITY } from '@/utils/quotationNote';
 import { groupDevicesByRoom } from '@/utils/roomGroups';
+import { formatDate as formatClientDate } from '@/utils/dates';
 import type { Device, Room, ClientInfo, DiscountType, Payment } from '@/types/types';
 import prosmartLogoImage from '/prosmart-logo.png';
 import smartSystemsLogoImage from '/smart-systems-logo-transparent.png';
@@ -127,21 +128,12 @@ export interface PDFExportOptions {
 }
 
 /**
- * Format date in a consistent format
- * @param dateStr - The date string to format
- * @returns Formatted date string (e.g., "11 Dec 2025")
+ * Every date on a client document goes through src/utils/dates, so a missing or unreadable value
+ * prints as "-" and a date outside 1970..2100 is never printed at all (a bad year used to reach the
+ * paper as "24 Dec 1902").
  */
 function formatDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return '-';
-  try {
-    return new Date(dateStr).toLocaleDateString('en-GB', { 
-      day: '2-digit', 
-      month: 'short', 
-      year: 'numeric' 
-    });
-  } catch (e) {
-    return dateStr;
-  }
+  return formatClientDate(dateStr, 'short');
 }
 
 /**
@@ -776,8 +768,11 @@ export async function exportToPDF({
 
   yPosition = (doc as any).lastAutoTable.finalY + 10;
 
-  // Preliminary-quotation note, directly under the totals: Arabic first, English under it
-  yPosition = drawQuotationNote(doc, yPosition, pageWidth, pageHeight) + 12;
+  // The preliminary note is about a quotation still to be confirmed: it says the quantities may move.
+  // An invoice is the confirmed record, so the note stays off it.
+  if (!isInvoice) {
+    yPosition = drawQuotationNote(doc, yPosition, pageWidth, pageHeight) + 12;
+  }
 
   // The 18-month warranty, right under the totals on the quotation itself. It is also on the terms page at
   // the back, but the client reads the page with the money on it, so the warranty is stated there too.

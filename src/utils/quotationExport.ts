@@ -4,6 +4,7 @@ import type { Quotation, Device, Room, Payment } from '@/types/types';
 import { isConvertedInvoice } from '@/types/types';
 import { isInstallationOnly, INSTALLATION_ONLY_TEXT, directInstallationPrice } from '@/utils/installationShare';
 import { groupDevicesByRoom } from '@/utils/roomGroups';
+import { formatDate as formatExportDate } from '@/utils/dates';
 
 const DEFAULT_LABELS: Record<string, string> = {
   mini_switch: 'Mini Light Switch',
@@ -185,9 +186,9 @@ export async function exportQuotationToExcel(quotation: Quotation, payments: Pay
     ['DATES', ''],
     ['Created At', new Date(quotation.created_at).toLocaleString()],
     ['Updated At', new Date(quotation.updated_at).toLocaleString()],
-    ...(quotation.approval_date ? [['Approval Date', new Date(quotation.approval_date).toLocaleDateString()]] : []),
-    ...(quotation.warranty_start_date ? [['Warranty Start', new Date(quotation.warranty_start_date).toLocaleDateString()]] : []),
-    ...(quotation.warranty_end_date ? [['Warranty End', new Date(quotation.warranty_end_date).toLocaleDateString()]] : []),
+    ...(quotation.approval_date ? [['Approval Date', formatExportDate(quotation.approval_date)]] : []),
+    ...(quotation.warranty_start_date ? [['Warranty Start', formatExportDate(quotation.warranty_start_date)]] : []),
+    ...(quotation.warranty_end_date ? [['Warranty End', formatExportDate(quotation.warranty_end_date)]] : []),
   ];
 
   const wsOverview = XLSXLib.utils.aoa_to_sheet(overviewData);

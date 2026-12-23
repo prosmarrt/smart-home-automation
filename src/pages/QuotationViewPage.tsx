@@ -41,6 +41,7 @@ import type { InstallWeightData } from '@/utils/installationShare';
 import { brandForLine } from '@/utils/brands';
 import { formatEGP } from '@/utils/money';
 import { WARRANTY_MONTHS, INSTALLATION_DATE_REQUIRED, addMonths, installationDateFor, warrantyFromInstallation } from '@/utils/warrantyDates';
+import { formatDate as formatScreenDate, isPrintableDate } from '@/utils/dates';
 
 export default function QuotationViewPage() {
   const { id } = useParams<{ id: string }>();
@@ -223,8 +224,10 @@ export default function QuotationViewPage() {
       // A row with an installation date but no warranty dates (saved before they were filled, or
       // before the date was set) gets them from the installation date here, and the screen says
       // so: what he sees is then what Save writes, never a value only the code knows about.
-      const storedStart = quotation.warranty_start_date || '';
-      const storedEnd = quotation.warranty_end_date || '';
+      // A stored date the app cannot print (a mistyped year, a partial value) is treated as empty
+      // here, so it is never shown and never saved back.
+      const storedStart = isPrintableDate(quotation.warranty_start_date) ? quotation.warranty_start_date as string : '';
+      const storedEnd = isPrintableDate(quotation.warranty_end_date) ? quotation.warranty_end_date as string : '';
       const derived = !storedStart && !storedEnd
         ? warrantyFromInstallation(quotation.installation_date)
         : null;
@@ -475,6 +478,20 @@ export default function QuotationViewPage() {
         variant: 'destructive'
       });
     }
+  };
+
+  /**
+   * A date typed into this screen has to be a date the app can print. A mistyped year (1902, 0026)
+   * is refused here with a message, so it can never be stored and later printed on a document.
+   */
+  const acceptDate = (value: string, label: string): boolean => {
+    if (!value || isPrintableDate(value)) return true;
+    toast({
+      title: 'Check the date',
+      description: `${label} "${value}" is not a date this app can use. Enter a date between 1970 and 2100.`,
+      variant: 'destructive',
+    });
+    return false;
   };
 
   /**
@@ -926,14 +943,9 @@ export default function QuotationViewPage() {
     }
   };
 
-  const formatDate = (dateString: string | null) => {
-    if (!dateString) return '-';
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
-  };
+  // One formatter for every date on this screen: a missing or unreadable value prints "-" instead of
+  // an invented year, and a date outside 1970..2100 is never shown.
+  const formatDate = (dateString: string | null) => formatScreenDate(dateString, 'long');
 
   const handleStartEditDevice = (device: Device) => {
     setEditingDeviceId(device.id);
@@ -1528,7 +1540,10 @@ export default function QuotationViewPage() {
                     <Input
                       type="date"
                       value={formData.approval_date}
-                      onChange={(e) => setFormData({ ...formData, approval_date: e.target.value })}
+                      onChange={(e) => {
+                        if (!acceptDate(e.target.value, 'Approval date')) return;
+                        setFormData({ ...formData, approval_date: e.target.value });
+                      }}
                       disabled={isReadOnly}
                     />
                   </div>
@@ -1551,6 +1566,7 @@ export default function QuotationViewPage() {
                       value={formData.installation_date}
                       onChange={(e) => {
                         const installationDate = e.target.value;
+                        if (!acceptDate(installationDate, 'Installation date')) return;
                         const derived = warrantyFromInstallation(installationDate);
                         if (!derived) {
                           setWarrantyNote(null);
@@ -1585,6 +1601,7 @@ export default function QuotationViewPage() {
                       value={formData.warranty_start_date}
                       onChange={(e) => {
                         const start = e.target.value;
+                        if (!acceptDate(start, 'Warranty start')) return;
                         if (!start) {
                           setWarrantyNote(null);
                           setFormData({ ...formData, warranty_start_date: '', warranty_end_date: '' });
@@ -1603,6 +1620,7 @@ export default function QuotationViewPage() {
                       type="date"
                       value={formData.warranty_end_date}
                       onChange={(e) => {
+                        if (!acceptDate(e.target.value, 'Warranty end')) return;
                         setWarrantyNote(null);
                         setFormData({ ...formData, warranty_end_date: e.target.value });
                       }}

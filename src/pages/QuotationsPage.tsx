@@ -9,6 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import type { Quotation, QuotationStatus } from '@/types/types';
 import { ALL_STATUSES, INVOICE_STATUSES, STATUS_TRANSITIONS, isConvertedInvoice } from '@/types/types';
+import { formatDate as formatScreenDate } from '@/utils/dates';
 import { invoiceDateFor } from '@/utils/invoiceDate';
 import { Loader2, FileText, Trash2, Eye, Pencil, Save, Check, X, BarChart3, ChevronDown, Filter, SortAsc, SortDesc, CheckSquare, Square, Receipt, Printer } from 'lucide-react';
 import {
@@ -296,8 +297,7 @@ export default function QuotationsPage() {
     }
   };
 
-  const formatDate = (dateString: string) =>
-    new Date(dateString).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  const formatDate = (dateString: string) => formatScreenDate(dateString, 'short');
 
 
   if (isLoading) {
