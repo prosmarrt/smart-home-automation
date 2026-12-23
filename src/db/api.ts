@@ -1920,6 +1920,8 @@ export interface ICUItem {
   fixed_price: number | null;
   is_active: boolean;
   sort_order: number;
+  /** True on a rule created automatically at one unit that has never been set by hand. */
+  is_default: boolean;
   created_at: string;
   updated_at: string;
 }

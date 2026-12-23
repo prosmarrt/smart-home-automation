@@ -108,6 +108,8 @@ export default function ICUDatabaseManager() {
         fixed_price: form.pricing_mode === 'fixed' && form.fixed_price ? parseFloat(form.fixed_price) : null,
         is_active: form.is_active,
         sort_order: parseInt(form.sort_order) || 0,
+        // Saving a rule is him setting it: it is no longer a default waiting for his number.
+        is_default: false,
       };
       if (dialog === 'edit' && editingItem) {
         const updated = await icuItemsApi.update(editingItem.id, payload);
@@ -235,7 +237,14 @@ export default function ICUDatabaseManager() {
                   <tbody className="divide-y">
                     {displayed.map(item => (
                       <tr key={item.id} className={`hover:bg-muted/30 ${!item.is_active ? 'opacity-50' : ''}`}>
-                        <td className="px-3 py-2 font-medium">{item.label}</td>
+                        <td className="px-3 py-2 font-medium">
+                          {item.label}
+                          {item.is_default && (
+                            <Badge variant="outline" className="ml-2 text-[10px] border-amber-500 text-amber-700" title="Added automatically at 1 unit so the line has installation. Set the units that fit this item.">
+                              default 1 unit - set it
+                            </Badge>
+                          )}
+                        </td>
                         <td className="px-3 py-2 text-muted-foreground">{item.device_category}</td>
                         <td className="px-3 py-2 text-muted-foreground">{item.gang ?? '—'}</td>
                         <td className="px-3 py-2 text-right font-semibold">{item.icu_value}</td>
