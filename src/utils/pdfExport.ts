@@ -1178,20 +1178,15 @@ export async function exportToPDF({
     yPosition = 20;
     doc.setFontSize(18);
     doc.setFont('helvetica', 'bold');
-    doc.text(isInvoice ? 'INVOICE TERMS' : 'CLIENT ACCEPTANCE', pageWidth / 2, yPosition, { align: 'center' });
+    doc.text('CLIENT ACCEPTANCE', pageWidth / 2, yPosition, { align: 'center' });
 
     yPosition += 20;
     doc.setFontSize(11);
     doc.setFont('helvetica', 'normal');
   
-    // An invoice carries no terms page, so nothing is enclosed with it: the line pointing at an enclosed
-    // disclaimer was removed from this page rather than left pointing at a page that is not there.
-    const acceptanceText = isInvoice ? [
-      'This invoice represents the final billing for services and products provided.',
-      'Payment is due according to the agreed terms and conditions.',
-      '',
-      'Please retain this invoice for your records.'
-    ] : [
+    // This page is the quotation's acceptance page; an invoice never builds it. Its wording is the
+    // offer's, so the invoice-only sentences that used to live here are gone rather than left dead.
+    const acceptanceText = [
       'I hereby acknowledge that I have reviewed and accept the quotation provided above.',
       'I understand and agree to the terms and conditions outlined in this document.',
       '',
