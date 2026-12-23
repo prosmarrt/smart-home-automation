@@ -11,6 +11,7 @@ import { invoiceDateFor } from '@/utils/invoiceDate';
 import { Loader2, ArrowLeft, FileText, Home, Package, Calendar, CheckCircle2, DollarSign, FileCheck, Edit2, Trash2, RotateCcw, Languages, History, Eye, Printer, FileDown, AlertTriangle, XCircle, User, Save, Check, TrendingUp, ChevronDown, ClipboardList } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useDevicePriceStatus } from '@/hooks/useDevicePriceStatus';
+import { fetchAndComputeICUTotal } from '@/hooks/useICUCalculator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
@@ -124,6 +125,28 @@ export default function QuotationViewPage() {
     cash_received_by: '',
     notes: '',
   });
+
+  // What the current ICU rules price this quotation's installation at, worked out with the same code the
+  // builder uses. Shown next to the fee so it can be checked before saving, and written on save when the
+  // fee on screen is the one the row already holds (i.e. he has not typed a fee of his own).
+  const [rulesInstallation, setRulesInstallation] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const devices = (quotation?.devices_data as Device[]) || [];
+    if (!quotation || devices.length === 0) { setRulesInstallation(null); return; }
+    fetchAndComputeICUTotal(devices)
+      .then((result) => { if (!cancelled) setRulesInstallation(result.finalTotal); })
+      .catch(() => { if (!cancelled) setRulesInstallation(null); });
+    return () => { cancelled = true; };
+  }, [quotation]);
+
+  // The fee that will actually be written: a fee he typed wins, otherwise the rules price it.
+  const installationForSave = useMemo(() => {
+    if (!quotation) return formData.installation_price;
+    const typedByHand = formData.installation_price !== quotation.installation_price;
+    if (typedByHand) return formData.installation_price;
+    return rulesInstallation ?? formData.installation_price;
+  }, [quotation, formData.installation_price, rulesInstallation]);
 
   // Calculate new total amount based on edited commissioning/installation fees
   const calculatedTotal = useMemo(() => {
@@ -507,7 +530,7 @@ export default function QuotationViewPage() {
       return sum + subtotal + vat;
     }, 0);
 
-    const subtotalBeforeDiscount = devicesTotal + formData.commissioning_price + formData.visit_price + formData.installation_price;
+    const subtotalBeforeDiscount = devicesTotal + formData.commissioning_price + formData.visit_price + installationForSave;
 
     let discountAmount = 0;
     if (formData.discount_type && formData.discount_value > 0) {
@@ -520,6 +543,7 @@ export default function QuotationViewPage() {
 
     return {
       ...formData,
+      installation_price: installationForSave,
       approval_date: formData.approval_date || null,
       installation_date: formData.installation_date || null,
       warranty_start_date: formData.warranty_start_date || null,
@@ -1742,6 +1766,14 @@ export default function QuotationViewPage() {
                           disabled={isReadOnly}
                         />
                       </div>
+                      {rulesInstallation !== null && Math.abs(rulesInstallation - formData.installation_price) >= 0.01 && (
+                        <p className="text-xs text-amber-700 dark:text-amber-500">
+                          The ICU rules price this quotation's installation at EGP {rulesInstallation.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          {formData.installation_price === quotation?.installation_price
+                            ? ' - saving will use that figure unless you type one.'
+                            : ' - the fee you typed will be kept.'}
+                        </p>
+                      )}
                     </div>
 
                     {/* Editable Discount Section */}
