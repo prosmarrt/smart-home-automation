@@ -72,40 +72,54 @@ export function matchItem(device: Device, items: ICUItem[]): ICUItem | undefined
   const switchType = deviceSwitchTypeValue(device);
   const name = normaliseName(device.device_name);
 
-  let best: ICUItem | undefined;
-  let bestScore = Number.NEGATIVE_INFINITY;
-  let bestRank = Number.NEGATIVE_INFINITY;
+  // One pass over the rules that are allowed to price this device.
+  const bestIn = (allowed: (it: ICUItem) => boolean): ICUItem | undefined => {
+    let best: ICUItem | undefined;
+    let bestScore = Number.NEGATIVE_INFINITY;
+    let bestRank = Number.NEGATIVE_INFINITY;
 
-  for (const it of items) {
-    if (it.device_category !== device.category) continue;
+    for (const it of items) {
+      if (!allowed(it)) continue;
 
-    const ruleName = normaliseName(it.device_name);
-    // A rule pinned to a name is for that item only. Everything else skips it, which is what stops a
-    // mechanical switch rule from pricing an Echo Dot, and the other way round.
-    const nameRank = ruleName === null ? 0 : ruleName === name ? 2 : -1;
-    if (nameRank < 0) continue;
+      const ruleName = normaliseName(it.device_name);
+      // A rule pinned to a name is for that item only. Everything else skips it, which is what stops a
+      // mechanical switch rule from pricing an Echo Dot, and the other way round.
+      const nameRank = ruleName === null ? 0 : ruleName === name ? 2 : -1;
+      if (nameRank < 0) continue;
 
-    const ruleGang = cleanMatchValue(it.gang);
-    const ruleSwitchType = cleanMatchValue(it.switch_type);
-    if (gang !== null && ruleGang !== null && ruleGang !== gang) continue;
-    if (switchType !== null && ruleSwitchType !== null && ruleSwitchType !== switchType) continue;
+      const ruleGang = cleanMatchValue(it.gang);
+      const ruleSwitchType = cleanMatchValue(it.switch_type);
+      if (gang !== null && ruleGang !== null && ruleGang !== gang) continue;
+      if (switchType !== null && ruleSwitchType !== null && ruleSwitchType !== switchType) continue;
 
-    // Prefer the rule that pins the fields this device actually has. A rule that pins a field the
-    // device does not have is the vaguer match, so the plain row wins over it.
-    const score =
-      (gang !== null && ruleGang !== null ? 4 : 0) +
-      (switchType !== null && ruleSwitchType !== null ? 2 : 0) -
-      (gang === null && ruleGang !== null ? 1 : 0) -
-      (switchType === null && ruleSwitchType !== null ? 1 : 0);
+      // Prefer the rule that pins the fields this device actually has. A rule that pins a field the
+      // device does not have is the vaguer match, so the plain row wins over it.
+      const score =
+        (gang !== null && ruleGang !== null ? 4 : 0) +
+        (switchType !== null && ruleSwitchType !== null ? 2 : 0) -
+        (gang === null && ruleGang !== null ? 1 : 0) -
+        (switchType === null && ruleSwitchType !== null ? 1 : 0);
 
-    // A name pin beats everything: the item's own rule is the most specific match there is.
-    if (nameRank > bestRank || (nameRank === bestRank && score > bestScore)) {
-      best = it;
-      bestScore = score;
-      bestRank = nameRank;
+      // A name pin beats everything: the item's own rule is the most specific match there is.
+      if (nameRank > bestRank || (nameRank === bestRank && score > bestScore)) {
+        best = it;
+        bestScore = score;
+        bestRank = nameRank;
+      }
     }
-  }
-  return best;
+    return best;
+  };
+
+  const inOwnCategory = bestIn((it) => it.device_category === device.category);
+  if (inOwnCategory) return inOwnCategory;
+
+  // The line's own category has no rule for it. That happens when an item entered under one category
+  // is later filed under another: the line keeps the category it was entered with, and its rule moved
+  // with the item, so the line would otherwise price installation at nothing. Fall back to the rule
+  // pinned to this exact item name in any category. Only a name pin can carry across categories - a
+  // catch-all rule is never borrowed, so no line picks up another category's default.
+  if (name === null) return undefined;
+  return bestIn((it) => it.device_category !== device.category && normaliseName(it.device_name) === name);
 }
 
 // ── What a rule charges ───────────────────────────────────────────────────
