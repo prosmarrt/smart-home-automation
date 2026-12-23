@@ -9,6 +9,8 @@ export const CATEGORY_LABELS: Record<string, string> = {
   touch_shutter_switch: 'Touch Light Switch',
   curtain_switch: 'Mini Shutter/Curtain Switch',
   curtain_motor: 'Smart Curtain Motor',
+  mechanical_switch: 'Mechanical Light Switch',
+  mechanical_shutter_switch: 'Mechanical Shutter Switch',
   curtain_rail: 'Curtain Rail (per meter)',
   roller_blind_motor: 'Roller Blind Motor',
   smart_plug: 'Smart Plug',

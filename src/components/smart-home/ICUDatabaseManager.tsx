@@ -31,6 +31,7 @@ import { Plus, Pencil, Trash2, Settings, Loader2, ChevronDown, ChevronUp } from 
 const DEVICE_CATEGORIES = [
   'mini_switch', 'touch_switch', 'shutter_switch', 'smart_shutter_switch',
   'mini_shutter_switch', 'touch_shutter_switch', 'curtain_switch', 'curtain_motor',
+  'mechanical_switch', 'mechanical_shutter_switch',
   'ir_remote', 'motion_sensor', 'presence_sensor', 'door_window_sensor',
   'water_leak_sensor', 'gas_sensor', 'smoke_sensor', 'gas_valve', 'water_valve',
   'zigbee_hub', 'matter_hub', 'camera', 'wifi_camera', 'smart_lock',

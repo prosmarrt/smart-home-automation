@@ -28,6 +28,8 @@ export type DeviceCategory =
   | 'curtain_switch'
   | 'curtain_motor'
   | 'curtain_rail'
+  | 'mechanical_switch'
+  | 'mechanical_shutter_switch'
   | 'roller_blind_motor'
   | 'smart_plug'
   | 'ir_remote'
