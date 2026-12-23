@@ -921,10 +921,6 @@ export async function exportToPDF({
   doc.text('All devices are under warranty for 18 months from delivery date.', 15, yPosition);
   yPosition += 8;
 
-  if (isInvoice) {
-    doc.addPage();
-    drawClosingBlock(doc, 20, { approvalDate, installationDate, warrantyStartDate, warrantyEndDate });
-  }
 
   const categorizedSummary = getCategorizedSummary(devices, rooms, categoryLabels, weightOf);
 
@@ -1170,23 +1166,27 @@ export async function exportToPDF({
 
   }
 
-  // The closing page exists to carry the signature and the dates on a quotation. An invoice prints
-  // that block on its own page, so this page is not built for it.
-  if (!isInvoice) {
+  // The closing page: the document's own closing words, then the signature and the dates.
+  {
     doc.addPage();
 
     yPosition = 20;
     doc.setFontSize(18);
     doc.setFont('helvetica', 'bold');
-    doc.text('CLIENT ACCEPTANCE', pageWidth / 2, yPosition, { align: 'center' });
+    doc.text(isInvoice ? 'INVOICE TERMS' : 'CLIENT ACCEPTANCE', pageWidth / 2, yPosition, { align: 'center' });
 
     yPosition += 20;
     doc.setFontSize(11);
     doc.setFont('helvetica', 'normal');
   
-    // This page is the quotation's acceptance page; an invoice never builds it. Its wording is the
-    // offer's, so the invoice-only sentences that used to live here are gone rather than left dead.
-    const acceptanceText = [
+    // The closing words of each document. An invoice carries no terms page, so nothing is enclosed with
+    // it and the line that pointed at an enclosed disclaimer is not printed on one.
+    const acceptanceText = isInvoice ? [
+      'This invoice represents the final billing for services and products provided.',
+      'Payment is due according to the agreed terms and conditions.',
+      '',
+      'Please retain this invoice for your records.'
+    ] : [
       'I hereby acknowledge that I have reviewed and accept the quotation provided above.',
       'I understand and agree to the terms and conditions outlined in this document.',
       '',
