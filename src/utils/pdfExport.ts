@@ -425,6 +425,50 @@ function getCategorizedSummary(devices: Device[], rooms: Room[], categoryLabels:
   return groups;
 }
 
+/**
+ * The block that closes a client document: a signature line and a date line, then the approval date,
+ * the installation date and the guarantee period. A quotation prints it on its acceptance page, an
+ * invoice at the foot of its single page, so both carry the same block from one place.
+ */
+function drawClosingBlock(
+  doc: jsPDF,
+  startY: number,
+  { approvalDate, installationDate, warrantyStartDate, warrantyEndDate }: {
+    approvalDate: string | null;
+    installationDate: string | null;
+    warrantyStartDate: string | null;
+    warrantyEndDate: string | null;
+  },
+): number {
+  let y = startY;
+
+  doc.setFontSize(11);
+  doc.setFont('helvetica', 'bold');
+  doc.text('Client Signature:', 15, y);
+  doc.line(50, y, 120, y);
+
+  y += 12;
+  doc.text('Date:', 15, y);
+  doc.line(50, y, 120, y);
+
+  y += 12;
+  doc.setFontSize(10);
+  if (approvalDate) {
+    doc.text(`Client Approval Date: ${formatDate(approvalDate)}`, 15, y);
+    y += 6;
+  }
+  if (installationDate) {
+    doc.text(`Installation Date: ${formatDate(installationDate)}`, 15, y);
+    y += 6;
+  }
+  if (warrantyStartDate || warrantyEndDate) {
+    doc.text(`Guarantee Period: ${formatDate(warrantyStartDate)} To ${formatDate(warrantyEndDate)}`, 15, y);
+    y += 6;
+  }
+
+  return y;
+}
+
 export async function exportToPDF({ 
   devices, 
   rooms, 
@@ -816,299 +860,297 @@ export async function exportToPDF({
   doc.text('All devices are under warranty for 18 months from delivery date.', 15, yPosition);
   yPosition += 8;
 
-  if (yPosition > pageHeight - 60) {
-    doc.addPage();
-    yPosition = 20;
-  }
-
-  doc.setFontSize(14);
-  doc.setFont('helvetica', 'bold');
-  doc.text('DEVICE TYPE SUMMARY (REFERENCE)', 15, yPosition);
-  yPosition += 10;
-
-  const categorizedSummary = getCategorizedSummary(devices, rooms, categoryLabels, weightOf);
-
-  categorizedSummary.forEach((group, index) => {
-    if (yPosition > pageHeight - 80) {
+  // An invoice is one page: client data, the items table, the total, the warranty line, and the block
+  // that closes it. The category summary, the financial summary and the terms page belong to the offer,
+  // not to the bill, so they are not built for an invoice at all.
+  if (isInvoice) {
+    if (yPosition + 46 > pageHeight - 15) {
       doc.addPage();
       yPosition = 20;
     }
-
-    doc.setFontSize(12);
-    doc.setFont('helvetica', 'bold');
-    doc.setFillColor(240, 240, 240);
-    doc.rect(15, yPosition - 5, pageWidth - 30, 8, 'F');
-    doc.setTextColor(66, 139, 202);
-    doc.text(pdfText(group.name), 17, yPosition);
-    doc.setTextColor(0, 0, 0);
-    yPosition += 10;
-
-    const groupTableData = group.devices.map(item => [
-      item.label,
-      item.count.toString(),
-      item.installationOnly
-        ? ((item.units ?? 0) > 0 ? `EGP ${formatCurrency(item.units ?? 0)}` : '-')
-        : `EGP ${formatCurrency(item.total)}`
-    ]);
-
-    groupTableData.push([
-      { content: `${pdfText(group.name)} Subtotal`, styles: { fontStyle: 'bold', fillColor: [245, 245, 245] } } as any,
-      { content: group.devices.reduce((sum, d) => sum + d.count, 0).toString(), styles: { fontStyle: 'bold', fillColor: [245, 245, 245], halign: 'center' } } as any,
-      { content: `EGP ${formatCurrency(group.subtotal)}`, styles: { fontStyle: 'bold', fillColor: [245, 245, 245], halign: 'right' } } as any
-    ]);
-
-    autoTable(doc, {
-      startY: yPosition,
-      head: [['Device Type', 'Quantity', 'Total']],
-      body: groupTableData,
-      theme: 'grid',
-      styles: {
-        fontSize: 8,
-        cellPadding: 2
-      },
-      headStyles: {
-        fillColor: [52, 58, 64],
-        textColor: [255, 255, 255],
-        fontStyle: 'bold',
-        fontSize: 8
-      },
-      columnStyles: {
-        0: { cellWidth: 100 },
-        1: { cellWidth: 40, halign: 'center' },
-        2: { cellWidth: 50, halign: 'right' }
-      }
-    });
-
-    yPosition = (doc as any).lastAutoTable.finalY + 8;
-  });
-
-  // Add Category Summary Table (NEW REQUIREMENT)
-  doc.addPage();
-  yPosition = 25;
-  
-  doc.setFontSize(18);
-  doc.setFont('helvetica', 'bold');
-  doc.text('CATEGORY SUMMARY', pageWidth / 2, yPosition, { align: 'center' });
-  
-  yPosition += 18;
-
-  // Calculate pro-rated installation costs per category
-  const devicesSubtotalForProRata = installUnitsTotal;
-
-  const categorySummaryData: any[] = [
-    [
-      { content: 'Category', styles: { fontStyle: 'bold', fillColor: [66, 139, 202], textColor: [255, 255, 255] } },
-      { content: 'Equipment Cost', styles: { fontStyle: 'bold', fillColor: [66, 139, 202], textColor: [255, 255, 255], halign: 'right' } },
-      { content: 'Installation Cost', styles: { fontStyle: 'bold', fillColor: [66, 139, 202], textColor: [255, 255, 255], halign: 'right' } },
-      { content: 'Total', styles: { fontStyle: 'bold', fillColor: [66, 139, 202], textColor: [255, 255, 255], halign: 'right' } }
-    ]
-  ];
-
-  categorizedSummary.forEach(category => {
-    const categoryInstallationCost = devicesSubtotalForProRata > 0 
-      ? ((category.installUnits ?? 0) / devicesSubtotalForProRata) * installationFee 
-      : 0;
-    const categoryTotal = category.subtotal + categoryInstallationCost;
-
-    categorySummaryData.push([
-      category.name,
-      `EGP ${formatCurrency(category.subtotal)}`,
-      `EGP ${formatCurrency(categoryInstallationCost)}`,
-      `EGP ${formatCurrency(categoryTotal)}`
-    ]);
-  });
-
-  // Add Grand Total row
-  const totalEquipmentCost = categorizedSummary.reduce((sum, cat) => sum + cat.subtotal, 0);
-  const totalInstallationCost = installationFee;
-  const grandTotalForCategories = totalEquipmentCost + totalInstallationCost;
-
-  categorySummaryData.push([
-    { content: 'Grand Total', styles: { fontStyle: 'bold', fontSize: 11, fillColor: [240, 240, 240] } },
-    { content: `EGP ${formatCurrency(totalEquipmentCost)}`, styles: { fontStyle: 'bold', fontSize: 11, fillColor: [240, 240, 240], halign: 'right' } },
-    { content: `EGP ${formatCurrency(totalInstallationCost)}`, styles: { fontStyle: 'bold', fontSize: 11, fillColor: [240, 240, 240], halign: 'right' } },
-    { content: `EGP ${formatCurrency(grandTotalForCategories)}`, styles: { fontStyle: 'bold', fontSize: 11, fillColor: [66, 139, 202], textColor: [255, 255, 255], halign: 'right' } }
-  ]);
-
-  autoTable(doc, {
-    startY: yPosition,
-    head: [],
-    body: categorySummaryData,
-    theme: 'grid',
-    styles: {
-      fontSize: 10,
-      cellPadding: 5,
-      lineWidth: 0.1,
-      lineColor: [200, 200, 200]
-    },
-    columnStyles: {
-      0: { cellWidth: 60, fontStyle: 'bold' },
-      1: { cellWidth: 45, halign: 'right' },
-      2: { cellWidth: 45, halign: 'right' },
-      3: { cellWidth: 40, halign: 'right' }
-    },
-    margin: { top: 25, left: 15, right: 15 }
-  });
-
-  // Add Financial Summary Section
-  // LAYOUT OPTIMIZATION: Adequate spacing to prevent logo overlap
-  doc.addPage();
-  yPosition = 25; // Increased from 20 to provide more top margin
-  
-  doc.setFontSize(18);
-  doc.setFont('helvetica', 'bold');
-  doc.text('FINANCIAL SUMMARY', pageWidth / 2, yPosition, { align: 'center' });
-  
-  yPosition += 18; // Increased from 15 for better spacing
-  
-  // Financial breakdown table with clear Total Amount display
-  const financialData = [
-    ['Devices Subtotal', `EGP ${formatCurrency(devicesSubtotal)}`],
-    [`VAT (${vatPercentage}%)`, `EGP ${formatCurrency(vatAmount)}`],
-    ['Devices Total (with VAT)', `EGP ${formatCurrency(devicesTotalWithVAT)}`],
-    ['Commissioning Fee', `EGP ${formatCurrency(commissioningFee)}`],
-    ['Visit Fee', `EGP ${formatCurrency(visitFee)}`],
-    ['Installation & Commissioning', `EGP ${formatCurrency(installationFee)}`],
-    ['Subtotal (Before Discount)', `EGP ${formatCurrency(subtotalBeforeDiscount)}`],
-  ];
-
-  if (discountAmount > 0) {
-    const discountLabel = discountType === 'percentage' 
-      ? `Discount (${discountValue}%)` 
-      : 'Discount (Fixed)';
-    financialData.push([
-      { content: discountLabel, styles: { fontStyle: 'bold', textColor: [220, 53, 69] } } as any, 
-      { content: `- EGP ${formatCurrency(discountAmount)}`, styles: { fontStyle: 'bold', textColor: [220, 53, 69] } } as any
-    ]);
+    yPosition += 6;
+    drawClosingBlock(doc, yPosition, { approvalDate, installationDate, warrantyStartDate, warrantyEndDate });
   }
 
-  financialData.push(
-    [{ content: '', colSpan: 2, styles: { minCellHeight: 3, fillColor: [255, 255, 255] } } as any], // Spacer
-    [{ content: 'TOTAL AMOUNT', styles: { fontStyle: 'bold', fontSize: 12, fillColor: [66, 139, 202], textColor: [255, 255, 255] } } as any, 
-     { content: `EGP ${formatCurrency(grandTotal)}`, styles: { fontStyle: 'bold', fontSize: 12, fillColor: [66, 139, 202], textColor: [255, 255, 255] } } as any],
-    [{ content: '', colSpan: 2, styles: { minCellHeight: 6, fillColor: [255, 255, 255] } } as any], // Enhanced spacer
-    [{ content: 'PAYMENT STATUS', colSpan: 2, styles: { fontStyle: 'bold', fontSize: 12, fillColor: [240, 240, 240], textColor: [0, 0, 0], halign: 'center' } } as any],
-    [{ content: 'Paid Amount', styles: { fontStyle: 'bold', fontSize: 11 } } as any, 
-     { content: `EGP ${formatCurrency(totalPaid)}`, styles: { fontStyle: 'bold', fontSize: 11, textColor: [40, 167, 69] } } as any],
-    [{ content: 'Due Amount', styles: { fontStyle: 'bold', fontSize: 11 } } as any, 
-     { content: `EGP ${formatCurrency(actualDueAmount)}`, styles: { fontStyle: 'bold', fontSize: 11, textColor: actualDueAmount > 0 ? [220, 53, 69] : [40, 167, 69] } } as any]
-  );
-  
-  autoTable(doc, {
-    startY: yPosition,
-    body: financialData,
-    theme: 'grid',
-    styles: {
-      fontSize: 10,
-      cellPadding: 6, // Increased from 5 for better spacing
-      lineWidth: 0.1,
-      lineColor: [200, 200, 200]
-    },
-    columnStyles: {
-      0: { cellWidth: 100, fontStyle: 'bold' },
-      1: { cellWidth: 90, halign: 'right' }
-    },
-    margin: { top: 25, left: 15, right: 15 } // Enhanced margins to prevent overlap
-  });
+  const categorizedSummary = getCategorizedSummary(devices, rooms, categoryLabels, weightOf);
 
-  // Add Payment History section if there are payments
-  if (payments && payments.length > 0) {
-    yPosition = (doc as any).lastAutoTable.finalY + 10;
+  // The device-type summary and the category summary are reference pages for an offer.
+  if (!isInvoice) {
     if (yPosition > pageHeight - 60) {
       doc.addPage();
       yPosition = 20;
     }
-    
+
     doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
-    doc.text('PAYMENT HISTORY', 15, yPosition);
-    yPosition += 8;
-    
-    const paymentTableData = payments.map(p => [
-      formatDate(p.payment_date),
-      `EGP ${formatCurrency(p.amount)}`,
-      p.payment_method,
-      p.notes || '-'
+    doc.text('DEVICE TYPE SUMMARY (REFERENCE)', 15, yPosition);
+    yPosition += 10;
+
+    categorizedSummary.forEach((group, index) => {
+      if (yPosition > pageHeight - 80) {
+        doc.addPage();
+        yPosition = 20;
+      }
+
+      doc.setFontSize(12);
+      doc.setFont('helvetica', 'bold');
+      doc.setFillColor(240, 240, 240);
+      doc.rect(15, yPosition - 5, pageWidth - 30, 8, 'F');
+      doc.setTextColor(66, 139, 202);
+      doc.text(pdfText(group.name), 17, yPosition);
+      doc.setTextColor(0, 0, 0);
+      yPosition += 10;
+
+      const groupTableData = group.devices.map(item => [
+        item.label,
+        item.count.toString(),
+        item.installationOnly
+          ? ((item.units ?? 0) > 0 ? `EGP ${formatCurrency(item.units ?? 0)}` : '-')
+          : `EGP ${formatCurrency(item.total)}`
+      ]);
+
+      groupTableData.push([
+        { content: `${pdfText(group.name)} Subtotal`, styles: { fontStyle: 'bold', fillColor: [245, 245, 245] } } as any,
+        { content: group.devices.reduce((sum, d) => sum + d.count, 0).toString(), styles: { fontStyle: 'bold', fillColor: [245, 245, 245], halign: 'center' } } as any,
+        { content: `EGP ${formatCurrency(group.subtotal)}`, styles: { fontStyle: 'bold', fillColor: [245, 245, 245], halign: 'right' } } as any
+      ]);
+
+      autoTable(doc, {
+        startY: yPosition,
+        head: [['Device Type', 'Quantity', 'Total']],
+        body: groupTableData,
+        theme: 'grid',
+        styles: {
+          fontSize: 8,
+          cellPadding: 2
+        },
+        headStyles: {
+          fillColor: [52, 58, 64],
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          fontSize: 8
+        },
+        columnStyles: {
+          0: { cellWidth: 100 },
+          1: { cellWidth: 40, halign: 'center' },
+          2: { cellWidth: 50, halign: 'right' }
+        }
+      });
+
+      yPosition = (doc as any).lastAutoTable.finalY + 8;
+    });
+
+  }
+
+  // The category summary page is reference material for an offer; an invoice does not carry it.
+  if (!isInvoice) {
+    // Add Category Summary Table (NEW REQUIREMENT)
+    doc.addPage();
+    yPosition = 25;
+  
+    doc.setFontSize(18);
+    doc.setFont('helvetica', 'bold');
+    doc.text('CATEGORY SUMMARY', pageWidth / 2, yPosition, { align: 'center' });
+  
+    yPosition += 18;
+
+    // Calculate pro-rated installation costs per category
+    const devicesSubtotalForProRata = installUnitsTotal;
+
+    const categorySummaryData: any[] = [
+      [
+        { content: 'Category', styles: { fontStyle: 'bold', fillColor: [66, 139, 202], textColor: [255, 255, 255] } },
+        { content: 'Equipment Cost', styles: { fontStyle: 'bold', fillColor: [66, 139, 202], textColor: [255, 255, 255], halign: 'right' } },
+        { content: 'Installation Cost', styles: { fontStyle: 'bold', fillColor: [66, 139, 202], textColor: [255, 255, 255], halign: 'right' } },
+        { content: 'Total', styles: { fontStyle: 'bold', fillColor: [66, 139, 202], textColor: [255, 255, 255], halign: 'right' } }
+      ]
+    ];
+
+    categorizedSummary.forEach(category => {
+      const categoryInstallationCost = devicesSubtotalForProRata > 0 
+        ? ((category.installUnits ?? 0) / devicesSubtotalForProRata) * installationFee 
+        : 0;
+      const categoryTotal = category.subtotal + categoryInstallationCost;
+
+      categorySummaryData.push([
+        category.name,
+        `EGP ${formatCurrency(category.subtotal)}`,
+        `EGP ${formatCurrency(categoryInstallationCost)}`,
+        `EGP ${formatCurrency(categoryTotal)}`
+      ]);
+    });
+
+    // Add Grand Total row
+    const totalEquipmentCost = categorizedSummary.reduce((sum, cat) => sum + cat.subtotal, 0);
+    const totalInstallationCost = installationFee;
+    const grandTotalForCategories = totalEquipmentCost + totalInstallationCost;
+
+    categorySummaryData.push([
+      { content: 'Grand Total', styles: { fontStyle: 'bold', fontSize: 11, fillColor: [240, 240, 240] } },
+      { content: `EGP ${formatCurrency(totalEquipmentCost)}`, styles: { fontStyle: 'bold', fontSize: 11, fillColor: [240, 240, 240], halign: 'right' } },
+      { content: `EGP ${formatCurrency(totalInstallationCost)}`, styles: { fontStyle: 'bold', fontSize: 11, fillColor: [240, 240, 240], halign: 'right' } },
+      { content: `EGP ${formatCurrency(grandTotalForCategories)}`, styles: { fontStyle: 'bold', fontSize: 11, fillColor: [66, 139, 202], textColor: [255, 255, 255], halign: 'right' } }
     ]);
-    
+
     autoTable(doc, {
       startY: yPosition,
-      head: [['Date', 'Amount', 'Method', 'Notes']],
-      body: paymentTableData,
+      head: [],
+      body: categorySummaryData,
       theme: 'grid',
-      styles: { fontSize: 9, cellPadding: 3 },
-      headStyles: { fillColor: [52, 58, 64], textColor: [255, 255, 255] },
+      styles: {
+        fontSize: 10,
+        cellPadding: 5,
+        lineWidth: 0.1,
+        lineColor: [200, 200, 200]
+      },
       columnStyles: {
-        1: { halign: 'right' },
-        2: { halign: 'center' }
-      }
+        0: { cellWidth: 60, fontStyle: 'bold' },
+        1: { cellWidth: 45, halign: 'right' },
+        2: { cellWidth: 45, halign: 'right' },
+        3: { cellWidth: 40, halign: 'right' }
+      },
+      margin: { top: 25, left: 15, right: 15 }
     });
+
+  }
+
+  // The financial summary and the payment history are the offer's working pages: an invoice is
+  // the single page already built, with its total on it.
+  if (!isInvoice) {
+    // Add Financial Summary Section
+    // LAYOUT OPTIMIZATION: Adequate spacing to prevent logo overlap
+    doc.addPage();
+    yPosition = 25; // Increased from 20 to provide more top margin
+  
+    doc.setFontSize(18);
+    doc.setFont('helvetica', 'bold');
+    doc.text('FINANCIAL SUMMARY', pageWidth / 2, yPosition, { align: 'center' });
+  
+    yPosition += 18; // Increased from 15 for better spacing
+  
+    // Financial breakdown table with clear Total Amount display
+    const financialData = [
+      ['Devices Subtotal', `EGP ${formatCurrency(devicesSubtotal)}`],
+      [`VAT (${vatPercentage}%)`, `EGP ${formatCurrency(vatAmount)}`],
+      ['Devices Total (with VAT)', `EGP ${formatCurrency(devicesTotalWithVAT)}`],
+      ['Commissioning Fee', `EGP ${formatCurrency(commissioningFee)}`],
+      ['Visit Fee', `EGP ${formatCurrency(visitFee)}`],
+      ['Installation & Commissioning', `EGP ${formatCurrency(installationFee)}`],
+      ['Subtotal (Before Discount)', `EGP ${formatCurrency(subtotalBeforeDiscount)}`],
+    ];
+
+    if (discountAmount > 0) {
+      const discountLabel = discountType === 'percentage' 
+        ? `Discount (${discountValue}%)` 
+        : 'Discount (Fixed)';
+      financialData.push([
+        { content: discountLabel, styles: { fontStyle: 'bold', textColor: [220, 53, 69] } } as any, 
+        { content: `- EGP ${formatCurrency(discountAmount)}`, styles: { fontStyle: 'bold', textColor: [220, 53, 69] } } as any
+      ]);
+    }
+
+    financialData.push(
+      [{ content: '', colSpan: 2, styles: { minCellHeight: 3, fillColor: [255, 255, 255] } } as any], // Spacer
+      [{ content: 'TOTAL AMOUNT', styles: { fontStyle: 'bold', fontSize: 12, fillColor: [66, 139, 202], textColor: [255, 255, 255] } } as any, 
+       { content: `EGP ${formatCurrency(grandTotal)}`, styles: { fontStyle: 'bold', fontSize: 12, fillColor: [66, 139, 202], textColor: [255, 255, 255] } } as any],
+      [{ content: '', colSpan: 2, styles: { minCellHeight: 6, fillColor: [255, 255, 255] } } as any], // Enhanced spacer
+      [{ content: 'PAYMENT STATUS', colSpan: 2, styles: { fontStyle: 'bold', fontSize: 12, fillColor: [240, 240, 240], textColor: [0, 0, 0], halign: 'center' } } as any],
+      [{ content: 'Paid Amount', styles: { fontStyle: 'bold', fontSize: 11 } } as any, 
+       { content: `EGP ${formatCurrency(totalPaid)}`, styles: { fontStyle: 'bold', fontSize: 11, textColor: [40, 167, 69] } } as any],
+      [{ content: 'Due Amount', styles: { fontStyle: 'bold', fontSize: 11 } } as any, 
+       { content: `EGP ${formatCurrency(actualDueAmount)}`, styles: { fontStyle: 'bold', fontSize: 11, textColor: actualDueAmount > 0 ? [220, 53, 69] : [40, 167, 69] } } as any]
+    );
+  
+    autoTable(doc, {
+      startY: yPosition,
+      body: financialData,
+      theme: 'grid',
+      styles: {
+        fontSize: 10,
+        cellPadding: 6, // Increased from 5 for better spacing
+        lineWidth: 0.1,
+        lineColor: [200, 200, 200]
+      },
+      columnStyles: {
+        0: { cellWidth: 100, fontStyle: 'bold' },
+        1: { cellWidth: 90, halign: 'right' }
+      },
+      margin: { top: 25, left: 15, right: 15 } // Enhanced margins to prevent overlap
+    });
+
+    // Add Payment History section if there are payments
+    if (payments && payments.length > 0) {
+      yPosition = (doc as any).lastAutoTable.finalY + 10;
+      if (yPosition > pageHeight - 60) {
+        doc.addPage();
+        yPosition = 20;
+      }
     
-    yPosition = (doc as any).lastAutoTable.finalY + 10;
+      doc.setFontSize(14);
+      doc.setFont('helvetica', 'bold');
+      doc.text('PAYMENT HISTORY', 15, yPosition);
+      yPosition += 8;
+    
+      const paymentTableData = payments.map(p => [
+        formatDate(p.payment_date),
+        `EGP ${formatCurrency(p.amount)}`,
+        p.payment_method,
+        p.notes || '-'
+      ]);
+    
+      autoTable(doc, {
+        startY: yPosition,
+        head: [['Date', 'Amount', 'Method', 'Notes']],
+        body: paymentTableData,
+        theme: 'grid',
+        styles: { fontSize: 9, cellPadding: 3 },
+        headStyles: { fillColor: [52, 58, 64], textColor: [255, 255, 255] },
+        columnStyles: {
+          1: { halign: 'right' },
+          2: { halign: 'center' }
+        }
+      });
+    
+      yPosition = (doc as any).lastAutoTable.finalY + 10;
+    }
+
   }
 
-  doc.addPage();
+  // The closing page exists to carry the signature and the dates on a quotation. An invoice prints
+  // that block on its own page, so this page is not built for it.
+  if (!isInvoice) {
+    doc.addPage();
 
-  yPosition = 20;
-  doc.setFontSize(18);
-  doc.setFont('helvetica', 'bold');
-  doc.text(isInvoice ? 'INVOICE TERMS' : 'CLIENT ACCEPTANCE', pageWidth / 2, yPosition, { align: 'center' });
+    yPosition = 20;
+    doc.setFontSize(18);
+    doc.setFont('helvetica', 'bold');
+    doc.text(isInvoice ? 'INVOICE TERMS' : 'CLIENT ACCEPTANCE', pageWidth / 2, yPosition, { align: 'center' });
 
-  yPosition += 20;
-  doc.setFontSize(11);
-  doc.setFont('helvetica', 'normal');
+    yPosition += 20;
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'normal');
   
-  // An invoice carries no terms page, so nothing is enclosed with it: the line pointing at an enclosed
-  // disclaimer was removed from this page rather than left pointing at a page that is not there.
-  const acceptanceText = isInvoice ? [
-    'This invoice represents the final billing for services and products provided.',
-    'Payment is due according to the agreed terms and conditions.',
-    '',
-    'Please retain this invoice for your records.'
-  ] : [
-    'I hereby acknowledge that I have reviewed and accept the quotation provided above.',
-    'I understand and agree to the terms and conditions outlined in this document.',
-    '',
-    'The enclosed disclaimer is an integral part of this offer.'
-  ];
+    // An invoice carries no terms page, so nothing is enclosed with it: the line pointing at an enclosed
+    // disclaimer was removed from this page rather than left pointing at a page that is not there.
+    const acceptanceText = isInvoice ? [
+      'This invoice represents the final billing for services and products provided.',
+      'Payment is due according to the agreed terms and conditions.',
+      '',
+      'Please retain this invoice for your records.'
+    ] : [
+      'I hereby acknowledge that I have reviewed and accept the quotation provided above.',
+      'I understand and agree to the terms and conditions outlined in this document.',
+      '',
+      'The enclosed disclaimer is an integral part of this offer.'
+    ];
 
-  acceptanceText.forEach(line => {
-    doc.text(line, 15, yPosition);
-    yPosition += 8;
-  });
+    acceptanceText.forEach(line => {
+      doc.text(line, 15, yPosition);
+      yPosition += 8;
+    });
 
-  yPosition += 15;
-  doc.setFont('helvetica', 'bold');
-  doc.text('Client Signature:', 15, yPosition);
-  doc.line(50, yPosition, 120, yPosition);
-
-  yPosition += 20;
-  doc.text('Date:', 15, yPosition);
-  doc.line(50, yPosition, 120, yPosition);
-
-  // Add Client Approval Date and Guarantee Period at the end
-  yPosition += 15;
-  if (approvalDate) {
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'bold');
-    doc.text(`Client Approval Date: ${formatDate(approvalDate)}`, 15, yPosition);
-    yPosition += 6;
-  }
-  
-  // The installation date itself, so the client document says when the warranty starts.
-  if (installationDate) {
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'bold');
-    doc.text(`Installation Date: ${formatDate(installationDate)}`, 15, yPosition);
-    yPosition += 6;
-  }
-
-  if (warrantyStartDate || warrantyEndDate) {
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'bold');
-    const guaranteeText = `Guarantee Period: ${formatDate(warrantyStartDate)} To ${formatDate(warrantyEndDate)}`;
-    doc.text(guaranteeText, 15, yPosition);
-    yPosition += 6;
+    yPosition += 15;
+    yPosition = drawClosingBlock(doc, yPosition, { approvalDate, installationDate, warrantyStartDate, warrantyEndDate });
   }
 
   // The terms page is the offer's small print: validity, payment split, delivery windows, exclusions.
