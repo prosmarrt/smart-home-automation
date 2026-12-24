@@ -185,8 +185,10 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
           vat_rate: 0,
           gang,
           intercom_type: (deviceType || undefined) as IntercomType | undefined,
+          // The line carries its item name, not just its category: the installation rules are pinned to
+          // the name, so a nameless line matches none of them and prices installation at nothing.
           custom_name: familyKey ? familyName : undefined,
-          device_name: undefined,
+          device_name: familyKey ? undefined : plainLabel(getLabel(category)),
           brand: (brand && brand !== 'none') ? brand : undefined,
           model: model || undefined,
           custom_description: description || undefined,
@@ -206,7 +208,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
           vat_rate: 0,
           gang,
           intercom_type: (deviceType || undefined) as IntercomType | undefined,
-          ...(familyKey ? { custom_name: familyName } : {}),
+          ...(familyKey ? { custom_name: familyName } : { device_name: plainLabel(getLabel(category)) }),
           brand: (brand && brand !== 'none') ? brand : undefined,
           model: model || undefined,
           custom_description: description || undefined

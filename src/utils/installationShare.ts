@@ -68,7 +68,12 @@ function normaliseName(value: unknown): string | null {
  * its installation read as nothing.
  */
 function deviceNameOf(device: Device): string | null {
-  return normaliseName(device.device_name) ?? normaliseName(device.custom_name);
+  const own = normaliseName(device.device_name) ?? normaliseName(device.custom_name);
+  if (own !== null) return own;
+  // A line saved before the name was written onto it carries no name at all. Its category label is the
+  // item it was added as ("Mechanical Light Switch"), so use that rather than leaving it nameless: the
+  // gang still has to agree, so this cannot pick a rule for a different item.
+  return normaliseName(CATEGORY_LABELS[device.category]);
 }
 
 /** "Any", "N/A", a dash or nothing at all is a wildcard, on the device or on the rule. */
