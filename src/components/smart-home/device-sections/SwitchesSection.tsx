@@ -73,7 +73,17 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
     mechanical: 'mechanical_switch',
     mechanical_shutter: 'mechanical_shutter_switch',
   };
+  // the saved category label may carry a gang ("Touch Light Switch 1 Gang"); the gang has its own dropdown
+  const plainLabel = (text: string) => text.replace(/\s*[-–]?\s*(?:\d+|one|two|three|four)\s*(?:g|gang)\b/gi, '').trim();
   const categoryForType = (type: string): DeviceCategory => SWITCH_TYPE_CATEGORY[type] ?? 'touch_switch';
+
+  // The Switch Type list is the four built-in types, then the switch families that come from his price
+  // sheet. A family whose name is already one of the built-in types is the same switch offered twice, so
+  // it is not listed: the built-in entry is the one that writes the name onto the line and prices from
+  // the category. Families with no built-in type (the Scene versions, the Smart Dimmer) are listed.
+  const builtinTypeNames = new Set(
+    Object.values(SWITCH_TYPE_CATEGORY).map((c) => plainLabel(getLabel(c)).trim().toLowerCase()),
+  );
   const sheet = useSheetProducts('switches', refreshKey);
   const familyKey = switchType.startsWith('x:') ? switchType.slice(2) : '';
   const familyName = familyKey ? sheet.nameOf(familyKey) : '';
@@ -100,8 +110,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
     [switchType, protocol, refreshKey]
   );
 
-  // the saved category label may carry a gang ("Touch Light Switch 1 Gang"); the gang has its own dropdown
-  const plainLabel = (text: string) => text.replace(/\s*[-–]?\s*(?:\d+|one|two|three|four)\s*(?:g|gang)\b/gi, '').trim();
+
 
   // price hint next to each gang option
   const hint = (g: SwitchGang): string | null => {
@@ -116,6 +125,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
   const switchBrands = brandOptionsFor([...switchRows, ...sheet.rows], managedSwitchBrands, KNOWN_SWITCH_BRANDS);
 
   // built-in switches + the switch families that come from the price sheet (matched by their name)
+  const visibleFamilies = sheet.products.filter((p) => !builtinTypeNames.has(p.name.trim().toLowerCase()));
   const familyNames = new Set(sheet.products.map((p) => p.key));
   const switchDevices = devices.filter(d => 
     (Object.values(SWITCH_TYPE_CATEGORY) as string[]).includes(String(d.category)) ||
@@ -442,7 +452,7 @@ export default function SwitchesSection({ rooms, devices, onDevicesChange, defau
                   <SelectItem value="touch">{plainLabel(getLabel('touch_switch'))}</SelectItem>
                   <SelectItem value="mechanical">{plainLabel(getLabel('mechanical_switch'))}</SelectItem>
                   <SelectItem value="mechanical_shutter">{plainLabel(getLabel('mechanical_shutter_switch'))}</SelectItem>
-                  {sheet.products.map((p) => (
+                  {visibleFamilies.map((p) => (
                     <SelectItem key={p.key} value={`x:${p.key}`}>{p.name}</SelectItem>
                   ))}
                 </SelectContent>
