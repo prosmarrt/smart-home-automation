@@ -62,6 +62,23 @@ function normaliseName(value: unknown): string | null {
 }
 
 /**
+ * The item's name as the line carries it. A line added from the price list keeps the name in
+ * device_name; a line entered as a custom item keeps it in custom_name. Reading only device_name
+ * left every custom-entered line nameless, so the rules pinned to its name could not match it and
+ * its installation read as nothing.
+ */
+function deviceNameOf(device: Device): string | null {
+  return normaliseName(device.device_name) ?? normaliseName(device.custom_name);
+}
+
+/** "Any", "N/A", a dash or nothing at all is a wildcard, on the device or on the rule. */
+function isWildcard(value: string | null): boolean {
+  if (value === null) return true;
+  const text = value.toLowerCase();
+  return text === 'any' || text === 'n/a' || text === 'na' || text === 'none' || text === '-' || text === 'all';
+}
+
+/**
  * A rule can be pinned to one item by name (icu_items.device_name), which is what the catch-all
  * custom_device category needs: thirty-odd price items share that category, so category alone cannot
  * tell a mechanical switch from an Echo Dot or a hard disk. A pinned rule matches only the item whose
@@ -70,7 +87,7 @@ function normaliseName(value: unknown): string | null {
 export function matchItem(device: Device, items: ICUItem[]): ICUItem | undefined {
   const gang = deviceGangValue(device);
   const switchType = deviceSwitchTypeValue(device);
-  const name = normaliseName(device.device_name);
+  const name = deviceNameOf(device);
 
   // One pass over the rules that are allowed to price this device.
   const bestIn = (allowed: (it: ICUItem) => boolean): ICUItem | undefined => {
@@ -89,16 +106,18 @@ export function matchItem(device: Device, items: ICUItem[]): ICUItem | undefined
 
       const ruleGang = cleanMatchValue(it.gang);
       const ruleSwitchType = cleanMatchValue(it.switch_type);
-      if (gang !== null && ruleGang !== null && ruleGang !== gang) continue;
-      if (switchType !== null && ruleSwitchType !== null && ruleSwitchType !== switchType) continue;
+      // A wildcard on either side constrains nothing: "Any" on the rule means it takes every gang or
+      // switch type, and a device with none of its own cannot be told apart by that field.
+      if (!isWildcard(gang) && !isWildcard(ruleGang) && ruleGang !== gang) continue;
+      if (!isWildcard(switchType) && !isWildcard(ruleSwitchType) && ruleSwitchType !== switchType) continue;
 
       // Prefer the rule that pins the fields this device actually has. A rule that pins a field the
       // device does not have is the vaguer match, so the plain row wins over it.
       const score =
-        (gang !== null && ruleGang !== null ? 4 : 0) +
-        (switchType !== null && ruleSwitchType !== null ? 2 : 0) -
-        (gang === null && ruleGang !== null ? 1 : 0) -
-        (switchType === null && ruleSwitchType !== null ? 1 : 0);
+        (!isWildcard(gang) && !isWildcard(ruleGang) ? 4 : 0) +
+        (!isWildcard(switchType) && !isWildcard(ruleSwitchType) ? 2 : 0) -
+        (isWildcard(gang) && !isWildcard(ruleGang) ? 1 : 0) -
+        (isWildcard(switchType) && !isWildcard(ruleSwitchType) ? 1 : 0);
 
       // A name pin beats everything: the item's own rule is the most specific match there is.
       if (nameRank > bestRank || (nameRank === bestRank && score > bestScore)) {
