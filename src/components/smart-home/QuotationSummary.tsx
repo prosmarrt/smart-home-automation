@@ -33,6 +33,8 @@ interface QuotationSummaryProps {
   discountType: 'percentage' | 'fixed' | null;
   discountValue: number;
   onDiscountChange: (type: 'percentage' | 'fixed' | null, value: number) => void;
+  /** The installation and commissioning total the panel is showing, override included. */
+  onInstallationChange?: (total: number) => void;
 }
 
 interface DeviceTypeSummary {
@@ -64,6 +66,7 @@ export default function QuotationSummary({
   discountType,
   discountValue,
   onDiscountChange,
+  onInstallationChange,
 }: QuotationSummaryProps) {
   const [clientInfo, setClientInfo] = useState<ClientInfo | null>(null);
   const { labels: categoryLabels, getLabel } = useCategoryLabels();
@@ -74,7 +77,12 @@ export default function QuotationSummary({
   const [vatPercentage, setVatPercentage] = useState(0);
   // ICU auto-computed total (feeds directly into Installation & Commissioning Fee)
   const [icuTotal, setIcuTotal] = useState(0);
-  const handleIcuTotalChange = useCallback((total: number) => setIcuTotal(total), []);
+  const handleIcuTotalChange = useCallback((total: number) => {
+    setIcuTotal(total);
+    // The page that saves needs the same figure the panel is showing - including a manual override -
+    // or it recomputes the auto total and quietly drops his number on save.
+    onInstallationChange?.(total);
+  }, [onInstallationChange]);
   // Installation fee is driven by the ICU calculation (auto formula / minimum or manual override)
   const installationFee = icuTotal;
   const { toast } = useToast();

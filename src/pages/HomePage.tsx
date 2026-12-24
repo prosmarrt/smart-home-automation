@@ -59,6 +59,8 @@ export default function HomePage() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
   const [editingQuotation, setEditingQuotation] = useState<Quotation | null>(null);
+  // The installation total the ICU panel is showing (manual override included), used when saving.
+  const [icuPanelTotal, setIcuPanelTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [newRoomName, setNewRoomName] = useState('');
   const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
@@ -527,7 +529,7 @@ export default function HomePage() {
       ]);
       const commissioningFee = commissioning?.commissioning_fee || 0;
       const visitFee = commissioning?.visit_fee || 0;
-      const installationFee = devices.length > 0 ? icuCalc.finalTotal : (commissioning?.installation_fee || 0);
+      const installationFee = devices.length > 0 ? (icuPanelTotal || icuCalc.finalTotal) : (commissioning?.installation_fee || 0);
 
       const { totalAmount } = calculateQuotationTotals(
         devices,
@@ -631,7 +633,7 @@ export default function HomePage() {
       ]);
       const commissioningFee = commissioning?.commissioning_fee || 0;
       const visitFee = commissioning?.visit_fee || 0;
-      const installationFee = saveDevices.length > 0 ? icuCalc.finalTotal : (commissioning?.installation_fee || 0);
+      const installationFee = saveDevices.length > 0 ? (icuPanelTotal || icuCalc.finalTotal) : (commissioning?.installation_fee || 0);
 
       const { devicesWithDistribution, totalAmount } = calculateQuotationTotals(
         saveDevices,
@@ -1151,6 +1153,7 @@ export default function HomePage() {
         <QuotationSummary 
           rooms={rooms} 
           devices={devices} 
+          onInstallationChange={setIcuPanelTotal}
           clientInfoRef={clientInfoRef}
           editingQuotation={editingQuotation}
           discountType={discountType}
@@ -1205,6 +1208,7 @@ export default function HomePage() {
             <QuotationSummary 
               rooms={rooms} 
               devices={devices} 
+              onInstallationChange={setIcuPanelTotal}
               clientInfoRef={clientInfoRef}
               editingQuotation={editingQuotation}
               discountType={discountType}
