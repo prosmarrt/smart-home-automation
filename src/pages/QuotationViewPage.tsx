@@ -52,8 +52,6 @@ export default function QuotationViewPage() {
   const [versionHistory, setVersionHistory] = useState<QuotationVersion[]>([]);
   const [selectedVersion, setSelectedVersion] = useState<QuotationVersion | null>(null);
   const [showVersionDialog, setShowVersionDialog] = useState(false);
-  // Set when a save would change the stored installation fee. Nothing is written until he picks.
-  const [installChangePrompt, setInstallChangePrompt] = useState<{ from: number; to: number } | null>(null);
   const [isLoadingVersion, setIsLoadingVersion] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -150,11 +148,13 @@ export default function QuotationViewPage() {
   }, [quotation]);
 
   // The fee that will actually be written: a fee he typed wins, otherwise the rules price it.
-  const installationForSave = useMemo(() => {
-    if (!quotation) return formData.installation_price;
-    if (installationDirty) return formData.installation_price;
-    return rulesInstallation ?? formData.installation_price;
-  }, [quotation, formData.installation_price, installationDirty, rulesInstallation]);
+  // The fee on screen is the fee: loaded from the row, typed by him, or filled by the Recalculate button.
+  // The rules are never allowed to overrule it on their own - a manual override is his number, and it has
+  // to be what the row stores, what the summary shows and what the PDF prints.
+  const installationForSave = useMemo(
+    () => formData.installation_price,
+    [formData.installation_price],
+  );
 
   // Calculate new total amount based on edited commissioning/installation fees
   const calculatedTotal = useMemo(() => {
@@ -612,31 +612,6 @@ export default function QuotationViewPage() {
         variant: 'destructive',
       });
       return;
-    }
-
-    // A save that would move the stored installation fee stops here and asks him first: an old
-    // quotation is never re-priced behind his back, even when the new figure is the right one.
-    const stored = Number(quotation.installation_price) || 0;
-    if (!installationDirty) {
-      // Work it out now if the earlier attempt did not manage it, so the prompt is never skipped just
-      // because a background fetch failed.
-      let rules = rulesInstallation;
-      if (rules === null) {
-        const devices = (quotation.devices_data as Device[]) || [];
-        if (devices.length > 0) {
-          try {
-            const computed = await fetchAndComputeICUTotal(devices);
-            rules = Number(computed.finalTotal) || 0;
-            setRulesInstallation(rules);
-          } catch {
-            rules = null;
-          }
-        }
-      }
-      if (rules !== null && Math.abs(Number(rules) - stored) >= 0.01) {
-        setInstallChangePrompt({ from: stored, to: Number(rules) });
-        return;
-      }
     }
 
     await writeQuotation();
@@ -1857,10 +1832,8 @@ export default function QuotationViewPage() {
                       )}
                       {rulesInstallation !== null && Math.abs(rulesInstallation - formData.installation_price) >= 0.01 && (
                         <p className="text-xs text-amber-700 dark:text-amber-500">
-                          The ICU rules price this quotation's installation at EGP {rulesInstallation.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          {!installationDirty
-                            ? ' - saving will use that figure unless you type one.'
-                            : ' - the fee you typed will be kept.'}
+                          The ICU rules price this quotation's installation at EGP {rulesInstallation.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.
+                          {' '}The fee above is what the quotation keeps; press Recalculate to replace it with the rules figure.
                         </p>
                       )}
                     </div>
@@ -2750,44 +2723,6 @@ export default function QuotationViewPage() {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={handleConvertToInvoice}>
               Convert to Invoice
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* A save would change the stored installation fee: say so in plain words and let him pick. */}
-      <AlertDialog open={installChangePrompt !== null} onOpenChange={(open) => { if (!open) setInstallChangePrompt(null); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Installation fee will change</AlertDialogTitle>
-            <AlertDialogDescription>
-              This quotation holds an installation and commissioning fee of EGP{' '}
-              {installChangePrompt ? installChangePrompt.from.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}.
-              The ICU rules now price it at EGP{' '}
-              {installChangePrompt ? installChangePrompt.to.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}.
-              The total changes with it. Keep the figure it holds, or save with the rules figure?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setInstallChangePrompt(null)}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-secondary text-secondary-foreground hover:bg-secondary/80"
-              onClick={() => {
-                const keep = installChangePrompt?.from;
-                setInstallChangePrompt(null);
-                void writeQuotation(keep);
-              }}
-            >
-              Keep EGP {installChangePrompt ? installChangePrompt.from.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}
-            </AlertDialogAction>
-            <AlertDialogAction
-              onClick={() => {
-                const use = installChangePrompt?.to;
-                setInstallChangePrompt(null);
-                void writeQuotation(use);
-              }}
-            >
-              Save with EGP {installChangePrompt ? installChangePrompt.to.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
