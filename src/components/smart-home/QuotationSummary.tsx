@@ -813,7 +813,11 @@ export default function QuotationSummary({
         <Separator className="my-6" />
 
         {/* ── ICU Installation & Commissioning Calculator ────────────── */}
-        <ICUCalculatorPanel devices={devices} onTotalChange={handleIcuTotalChange} />
+        <ICUCalculatorPanel
+          devices={devices}
+          onTotalChange={handleIcuTotalChange}
+          initialManualAmount={Number(editingQuotation?.installation_price) || 0}
+        />
 
         <Separator className="my-6" />
 

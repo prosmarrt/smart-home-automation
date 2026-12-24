@@ -42,11 +42,16 @@ export default function ICUCalculatorPanel({
   const calc = useICUCalculator(devices);
   const [showBreakdown, setShowBreakdown] = useState(false);
 
-  // Apply initial values once settings have loaded
+  // Apply initial values once settings have loaded. A fee already saved on the quotation that the rules
+  // do not produce IS his override: it is restored as Manual with that exact figure, so a reload cannot
+  // silently drop it and a later save cannot quietly replace it with the auto figure.
   useEffect(() => {
     if (!calc.isLoading) {
-      calc.setMode(initialMode);
-      if (initialMode === 'manual') calc.setManualAmount(initialManualAmount);
+      const storedIsOverride = initialManualAmount > 0
+        && Math.abs(initialManualAmount - calc.calculatedTotal) >= 0.01;
+      const mode: ICUMode = initialMode === 'manual' || storedIsOverride ? 'manual' : 'auto';
+      calc.setMode(mode);
+      if (mode === 'manual') calc.setManualAmount(storedIsOverride ? initialManualAmount : initialManualAmount);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calc.isLoading]);
