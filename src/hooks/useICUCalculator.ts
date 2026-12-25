@@ -52,6 +52,8 @@ interface ICUCalculationResult {
   mode: ICUMode;
   manualAmount: number;
   isLoading: boolean;
+  /** Why the rules could not be read, or null when they loaded. */
+  error: string | null;
   settings: ICUSettings | null;
   icuItems: ICUItem[];       // active rules, the ones the matching uses
   allIcuItems: ICUItem[];    // every rule, active or not, so a missing one can be diagnosed
@@ -156,7 +158,26 @@ function computeICUFromDevices(
   };
 }
 
-/** Async helper to fetch active ICU settings & items, then compute ICU total */
+/**
+ * The installation rules or the ICU settings could not be read. Anything about to write an installation
+ * fee must treat this as "no figure": substituting a default (1,500, or a 250 rate against his 300) writes
+ * a fee that belongs to nobody and silently re-prices his quotation.
+ */
+export class ICURulesUnavailableError extends Error {
+  readonly cause?: unknown;
+
+  constructor(message: string, cause?: unknown) {
+    super(message);
+    this.name = 'ICURulesUnavailableError';
+    this.cause = cause;
+  }
+}
+
+/**
+ * Async helper to fetch active ICU settings & items, then compute the ICU total.
+ * Throws ICURulesUnavailableError when the rules or the settings cannot be read, so the caller can refuse
+ * to save instead of writing a made-up figure.
+ */
 export async function fetchAndComputeICUTotal(
   devices: Device[],
   mode: ICUMode = 'auto',
@@ -168,28 +189,29 @@ export async function fetchAndComputeICUTotal(
   icuRate: number;
   icMinimum: number;
 }> {
+  let settings: ICUSettings | null;
+  let items: ICUItem[] | null;
   try {
-    const [settings, items] = await Promise.all([
+    [settings, items] = await Promise.all([
       icuSettingsApi.get(),
       icuItemsApi.list().catch(() => icuItemsApi.listActive()),
     ]);
-    return computeICUFromDevices(devices, items ?? [], settings, mode, manualAmount, items ?? []);
   } catch (error) {
     console.error('Error in fetchAndComputeICUTotal:', error);
-    return {
-      lines: [],
-      calculatedTotal: 0,
-      finalTotal: mode === 'manual' ? manualAmount : 1500,
-      icuRate: 250,
-      icMinimum: 1500,
-    };
+    throw new ICURulesUnavailableError('The installation (ICU) rules could not be read.', error);
   }
+  if (!settings) {
+    throw new ICURulesUnavailableError('The ICU settings (rate and minimum) could not be read.');
+  }
+  return computeICUFromDevices(devices, items ?? [], settings, mode, manualAmount, items ?? []);
 }
 
 export function useICUCalculator(devices: Device[]): ICUCalculationResult {
   const [settings, setSettings] = useState<ICUSettings | null>(null);
   const [allIcuItems, setAllIcuItems] = useState<ICUItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Set when the rules or the settings could not be read: the panel must not show a made-up fee.
+  const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<ICUMode>('auto');
   const [manualAmount, setManualAmount] = useState(0);
 
@@ -204,6 +226,10 @@ export function useICUCalculator(devices: Device[]): ICUCalculationResult {
       ]);
       setSettings(s);
       setAllIcuItems(rows ?? []);
+      setError(s ? null : 'The ICU settings (rate and minimum) could not be read.');
+    } catch (loadError) {
+      console.error('Could not read the ICU rules:', loadError);
+      setError('The installation (ICU) rules could not be read.');
     } finally {
       setIsLoading(false);
     }
@@ -239,6 +265,7 @@ export function useICUCalculator(devices: Device[]): ICUCalculationResult {
     mode,
     manualAmount,
     isLoading,
+    error,
     settings,
     icuItems,
     allIcuItems,

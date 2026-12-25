@@ -31,6 +31,18 @@ interface Props {
   /** Optionally pass initial mode/amount restored from quotation */
   initialMode?: ICUMode;
   initialManualAmount?: number;
+  /**
+   * True when the fee already on the quotation is the figure that must be kept: the panel opens in Manual
+   * with that exact amount, so what it shows is what the page will save.
+   */
+  keepStoredFee?: boolean;
+  /**
+   * Called when he types a figure in Manual Override. That figure is his, so the page must save it; null
+   * means he emptied the box and the quotation goes back to its own fee.
+   */
+  onManualOverride?: (amount: number | null) => void;
+  /** Called when the rules could not be read, so the page can refuse to write a fee it does not have. */
+  onRulesError?: (failed: boolean) => void;
 }
 
 export default function ICUCalculatorPanel({
@@ -38,23 +50,32 @@ export default function ICUCalculatorPanel({
   onTotalChange,
   initialMode = 'auto',
   initialManualAmount = 0,
+  keepStoredFee = false,
+  onManualOverride,
+  onRulesError,
 }: Props) {
   const calc = useICUCalculator(devices);
   const [showBreakdown, setShowBreakdown] = useState(false);
 
-  // Apply initial values once settings have loaded. A fee already saved on the quotation that the rules
-  // do not produce IS his override: it is restored as Manual with that exact figure, so a reload cannot
-  // silently drop it and a later save cannot quietly replace it with the auto figure.
+  // Apply initial values once settings have loaded. A fee already saved on the quotation is the figure to
+  // keep: it is restored as Manual with that exact amount, so a reload cannot silently drop it and a later
+  // save cannot quietly replace it with the auto figure. Re-runs when the quotation loads, because the
+  // stored fee arrives after the panel has mounted.
   useEffect(() => {
     if (!calc.isLoading) {
       const storedIsOverride = initialManualAmount > 0
         && Math.abs(initialManualAmount - calc.calculatedTotal) >= 0.01;
-      const mode: ICUMode = initialMode === 'manual' || storedIsOverride ? 'manual' : 'auto';
+      const mode: ICUMode = keepStoredFee || initialMode === 'manual' || storedIsOverride ? 'manual' : 'auto';
       calc.setMode(mode);
-      if (mode === 'manual') calc.setManualAmount(storedIsOverride ? initialManualAmount : initialManualAmount);
+      if (mode === 'manual') calc.setManualAmount(initialManualAmount);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [calc.isLoading]);
+  }, [calc.isLoading, initialManualAmount, keepStoredFee]);
+
+  // Tell the page when the rules could not be read: a failed read is not a fee of 1,500.
+  useEffect(() => {
+    onRulesError?.(calc.error !== null);
+  }, [calc.error, onRulesError]);
 
   // Notify parent whenever finalTotal changes
   useEffect(() => {
@@ -82,13 +103,22 @@ export default function ICUCalculatorPanel({
               {calc.mode === 'manual' ? 'Manual Override' : 'Auto'}
             </Badge>
             <span className="text-base font-bold text-primary tabular-nums">
-              EGP {fmt(calc.finalTotal)}
+              {calc.error ? 'not loaded' : `EGP ${fmt(calc.finalTotal)}`}
             </span>
           </div>
         </CardTitle>
       </CardHeader>
 
       <CardContent className="px-4 pb-4 space-y-3">
+        {calc.error && (
+          <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>
+              {calc.error} No installation figure is being calculated, and the quotation cannot be saved
+              until the rules load. Nothing on this quotation was changed.
+            </span>
+          </div>
+        )}
         {/* ── Auto / Manual toggle ── */}
         <div className="flex flex-wrap items-center gap-4 p-3 rounded-lg bg-muted/50 border">
           <div className="flex items-center gap-2">
@@ -119,7 +149,14 @@ export default function ICUCalculatorPanel({
                 step="50"
                 className="h-8 w-36 text-sm"
                 value={calc.manualAmount || ''}
-                onChange={e => calc.setManualAmount(parseFloat(e.target.value) || 0)}
+                onChange={e => {
+                  const typed = parseFloat(e.target.value);
+                  calc.setManualAmount(Number.isFinite(typed) ? typed : 0);
+                }}
+                // Reported when he has finished typing: his own figure is what the page saves, and an
+                // emptied box hands the fee back to the quotation. Reporting every keystroke would let a
+                // half-typed number replace the stored fee.
+                onBlur={() => onManualOverride?.(calc.manualAmount > 0 ? calc.manualAmount : null)}
               />
             </div>
           ) : (

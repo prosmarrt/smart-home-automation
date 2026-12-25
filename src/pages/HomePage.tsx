@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Plus, Home, Trash2, Edit2, Check, X, FilePlus, FileText, Shield, Printer, Cloud, CloudOff, Loader2, AlertCircle, ListPlus } from 'lucide-react';
 import { Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -59,8 +59,13 @@ export default function HomePage() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
   const [editingQuotation, setEditingQuotation] = useState<Quotation | null>(null);
-  // The installation total the ICU panel is showing (manual override included), used when saving.
-  const [icuPanelTotal, setIcuPanelTotal] = useState(0);
+  // A figure he has deliberately put on the installation fee: a confirmed Recalculate, or a number typed in
+  // the ICU panel's Manual Override. Nothing else changes the fee a saved quotation already carries.
+  // The ref carries the same figure, because the one-minute autosave fires from an older render.
+  const [installationOverride, setInstallationOverride] = useState<number | null>(null);
+  const installationOverrideRef = useRef<number | null>(null);
+  // Keeps the "rules did not load" toast from firing on every autosave tick.
+  const rulesErrorNotifiedRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [newRoomName, setNewRoomName] = useState('');
   const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
@@ -331,6 +336,9 @@ export default function HomePage() {
         setRooms(roomsData);
         setDevices(devicesData);
         setEditingQuotation(quotation);
+        // A different quotation means a different fee: any figure he set on the previous one is gone.
+        installationOverrideRef.current = null;
+        setInstallationOverride(null);
         
         // Load client info from quotation into the form
         // Use setTimeout to ensure the ref is available after component mount
@@ -352,6 +360,8 @@ export default function HomePage() {
         // previous client belong to that quotation, not to the next one, so they are never
         // loaded here.
         setEditingQuotation(null);
+        installationOverrideRef.current = null;
+        setInstallationOverride(null);
         const draft = readDraft();
         setRooms(draft?.rooms ?? []);
         setDevices(draft?.devices ?? []);
@@ -512,6 +522,44 @@ export default function HomePage() {
     }
   };
 
+  // The installation fee this page shows and saves. A fee already on the quotation is the one that counts;
+  // the ICU rules only price a quotation that has no fee of its own yet. Nothing here re-prices a saved
+  // quotation: the only ways the figure changes are a confirmed Recalculate and the panel's Manual Override.
+  const storedInstallationFee = Number(editingQuotation?.installation_price) || 0;
+  const installationFeeToKeep = installationOverride ?? (editQuotationId && editingQuotation ? storedInstallationFee : null);
+
+  /**
+   * The installation fee a save should write, or the message explaining why it cannot be written. A read
+   * that fails must never turn into a number: the 1,500 fallback used to land on real quotations.
+   */
+  const resolveInstallationFee = async (
+    devicesForSave: Device[],
+    commissioningInstallationFee: number,
+  ): Promise<{ fee: number } | { error: string }> => {
+    const override = installationOverrideRef.current;
+    if (override !== null) return { fee: override };
+    if (editQuotationId) return { fee: storedInstallationFee };
+    if (devicesForSave.length === 0) return { fee: commissioningInstallationFee };
+    try {
+      const calc = await fetchAndComputeICUTotal(devicesForSave);
+      return { fee: Number(calc.finalTotal) || 0 };
+    } catch (error) {
+      console.error('The installation rules did not load, so the save was refused:', error);
+      return {
+        error:
+          'The installation (ICU) rules or settings could not be read, so nothing was saved. The ' +
+          'installation fee was not changed. Check the ICU table, then save again.',
+      };
+    }
+  };
+
+  /** A figure he has deliberately put on the installation fee (confirmed Recalculate, or Manual Override). */
+  const handleInstallationOverride = useCallback((fee: number | null) => {
+    installationOverrideRef.current = fee;
+    setInstallationOverride(fee);
+    setHasUnsavedChanges(true);
+  }, []);
+
   const handleAutoSave = async () => {
     if (!editQuotationId || !editingQuotation || isAutoSaving) return;
     
@@ -523,13 +571,24 @@ export default function HomePage() {
         return; // Skip auto-save if client info is incomplete
       }
 
-      const [commissioning, icuCalc] = await Promise.all([
-        commissioningInstallationApi.get(),
-        fetchAndComputeICUTotal(devices)
-      ]);
+      const commissioning = await commissioningInstallationApi.get();
+      const feeResult = await resolveInstallationFee(devices, commissioning?.installation_fee || 0);
       const commissioningFee = commissioning?.commissioning_fee || 0;
       const visitFee = commissioning?.visit_fee || 0;
-      const installationFee = devices.length > 0 ? (icuPanelTotal || icuCalc.finalTotal) : (commissioning?.installation_fee || 0);
+      if ('error' in feeResult) {
+        // Nothing is written: a fee that could not be read is not a fee. Say so once, not every minute.
+        if (!rulesErrorNotifiedRef.current) {
+          rulesErrorNotifiedRef.current = true;
+          toast({
+            title: 'Auto-save stopped: the installation rules did not load',
+            description: feeResult.error,
+            variant: 'destructive'
+          });
+        }
+        return;
+      }
+      rulesErrorNotifiedRef.current = false;
+      const installationFee = feeResult.fee;
 
       const { totalAmount } = calculateQuotationTotals(
         devices,
@@ -603,6 +662,16 @@ export default function HomePage() {
   const handleSaveQuotation = async (override?: { rooms: Room[]; devices: Device[]; client: { client_name: string; address: string; phone_number: string; project_code: string } }): Promise<boolean> => {
     const saveRooms = override?.rooms ?? rooms;
     const saveDevices = override?.devices ?? devices;
+    // An edited quotation that has not finished loading has no stored fee to keep: saving now would write
+    // a figure the quotation never had.
+    if (editQuotationId && !editingQuotation) {
+      toast({
+        title: 'Still loading',
+        description: 'The quotation has not finished loading yet, so nothing was saved. Try again in a moment.',
+        variant: 'destructive'
+      });
+      return false;
+    }
     try {
       const { data: { user } } = await supabase.auth.getUser();
       
@@ -627,13 +696,20 @@ export default function HomePage() {
         return false;
       }
 
-      const [commissioning, icuCalc] = await Promise.all([
-        commissioningInstallationApi.get(),
-        fetchAndComputeICUTotal(saveDevices)
-      ]);
+      const commissioning = await commissioningInstallationApi.get();
+      const feeResult = await resolveInstallationFee(saveDevices, commissioning?.installation_fee || 0);
       const commissioningFee = commissioning?.commissioning_fee || 0;
       const visitFee = commissioning?.visit_fee || 0;
-      const installationFee = saveDevices.length > 0 ? (icuPanelTotal || icuCalc.finalTotal) : (commissioning?.installation_fee || 0);
+      if ('error' in feeResult) {
+        toast({
+          title: 'Installation rules did not load',
+          description: feeResult.error,
+          variant: 'destructive'
+        });
+        return false;
+      }
+      rulesErrorNotifiedRef.current = false;
+      const installationFee = feeResult.fee;
 
       const { devicesWithDistribution, totalAmount } = calculateQuotationTotals(
         saveDevices,
@@ -1153,7 +1229,8 @@ export default function HomePage() {
         <QuotationSummary 
           rooms={rooms} 
           devices={devices} 
-          onInstallationChange={setIcuPanelTotal}
+          installationFeeOverride={installationFeeToKeep}
+          onInstallationOverride={handleInstallationOverride}
           clientInfoRef={clientInfoRef}
           editingQuotation={editingQuotation}
           discountType={discountType}
@@ -1208,7 +1285,8 @@ export default function HomePage() {
             <QuotationSummary 
               rooms={rooms} 
               devices={devices} 
-              onInstallationChange={setIcuPanelTotal}
+              installationFeeOverride={installationFeeToKeep}
+              onInstallationOverride={handleInstallationOverride}
               clientInfoRef={clientInfoRef}
               editingQuotation={editingQuotation}
               discountType={discountType}

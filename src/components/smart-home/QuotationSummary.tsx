@@ -7,6 +7,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FileDown, FileSpreadsheet } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { fetchAndComputeICUTotal } from '@/hooks/useICUCalculator';
 import { useToast } from '@/hooks/use-toast';
 import { exportToPDF, exportBriefToPDF } from '@/utils/pdfExportLazy';
 import { exportDevicesToExcel } from '@/utils/excelExportLazy';
@@ -33,8 +44,16 @@ interface QuotationSummaryProps {
   discountType: 'percentage' | 'fixed' | null;
   discountValue: number;
   onDiscountChange: (type: 'percentage' | 'fixed' | null, value: number) => void;
-  /** The installation and commissioning total the panel is showing, override included. */
-  onInstallationChange?: (total: number) => void;
+  /**
+   * The installation fee this quotation keeps, decided by the page that saves it. When set it wins over the
+   * ICU panel's figure for the totals, the PDFs and the Excel export, so what he reads is what is stored.
+   */
+  installationFeeOverride?: number | null;
+  /**
+   * Called when he deliberately replaces that fee: a confirmed Recalculate, or a figure typed in the panel's
+   * Manual Override. null means the quotation goes back to its own fee.
+   */
+  onInstallationOverride?: (fee: number | null) => void;
 }
 
 interface DeviceTypeSummary {
@@ -66,7 +85,8 @@ export default function QuotationSummary({
   discountType,
   discountValue,
   onDiscountChange,
-  onInstallationChange,
+  installationFeeOverride,
+  onInstallationOverride,
 }: QuotationSummaryProps) {
   const [clientInfo, setClientInfo] = useState<ClientInfo | null>(null);
   const { labels: categoryLabels, getLabel } = useCategoryLabels();
@@ -75,16 +95,20 @@ export default function QuotationSummary({
   const [commissioningFee, setCommissioningFee] = useState(0);
   const [visitFee, setVisitFee] = useState(0);
   const [vatPercentage, setVatPercentage] = useState(0);
-  // ICU auto-computed total (feeds directly into Installation & Commissioning Fee)
+  // ICU auto-computed total (the calculator's own figure)
   const [icuTotal, setIcuTotal] = useState(0);
   const handleIcuTotalChange = useCallback((total: number) => {
     setIcuTotal(total);
-    // The page that saves needs the same figure the panel is showing - including a manual override -
-    // or it recomputes the auto total and quietly drops his number on save.
-    onInstallationChange?.(total);
-  }, [onInstallationChange]);
-  // Installation fee is driven by the ICU calculation (auto formula / minimum or manual override)
-  const installationFee = icuTotal;
+  }, []);
+  // True when the ICU rules could not be read: there is no fee figure to show or to save.
+  const [icuRulesFailed, setIcuRulesFailed] = useState(false);
+  // The confirmed Recalculate: the fee before and after, waiting for his yes.
+  const [recalcTarget, setRecalcTarget] = useState<{ from: number; to: number } | null>(null);
+  const [isRecalculating, setIsRecalculating] = useState(false);
+  // The installation fee is the one the quotation keeps. The ICU panel's figure only counts for a
+  // quotation that has no fee of its own yet, or after he has deliberately replaced it.
+  const installationFee = installationFeeOverride ?? icuTotal;
+  const feeIsKnown = installationFeeOverride != null || !icuRulesFailed;
   const { toast } = useToast();
 
   // The service fee is split across rooms by installation weight (ICU units x quantity), never by price.
@@ -355,6 +379,42 @@ export default function QuotationSummary({
     return groups;
   };
 
+  const money = (n: number) => n.toLocaleString('en-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  /**
+   * Price this quotation's installation from today's ICU rules and ask before replacing the stored fee.
+   * Nothing is written here: the page holds the figure and the save writes it.
+   */
+  const handleRecalculate = async () => {
+    if (devices.length === 0) {
+      toast({ title: 'Nothing to price', description: 'This quotation has no items on it yet.', variant: 'destructive' });
+      return;
+    }
+    setIsRecalculating(true);
+    try {
+      const computed = await fetchAndComputeICUTotal(devices);
+      const to = Number(computed.finalTotal) || 0;
+      const from = Number(installationFee) || 0;
+      if (Math.abs(to - from) < 0.01) {
+        toast({
+          title: 'Already at the rules figure',
+          description: `The ICU rules price this installation at EGP ${money(to)}, the same as the fee on the quotation. Nothing changed.`,
+        });
+        return;
+      }
+      setRecalcTarget({ from, to });
+    } catch (error) {
+      console.error('Could not recalculate the installation:', error);
+      toast({
+        title: 'The ICU rules did not load',
+        description: 'Nothing was changed and the fee on the quotation is untouched. Check the ICU table, then try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsRecalculating(false);
+    }
+  };
+
   const handleExportPDF = async () => {
     if (devices.length === 0) {
       toast({
@@ -373,7 +433,7 @@ export default function QuotationSummary({
         clientInfo: clientInfo || undefined,
         commissioningFee,
         visitFee,
-        installationFee: icuTotal,
+        installationFee,
         vatPercentage,
         discountType,
         discountValue,
@@ -416,7 +476,7 @@ export default function QuotationSummary({
         rooms,
         clientInfo: clientInfo || undefined,
         commissioningFee,
-        installationFee: icuTotal,
+        installationFee,
         categoryLabels,
         currentVersion: editingQuotation?.current_version ?? 1,
       });
@@ -760,7 +820,7 @@ export default function QuotationSummary({
                   Installation and Commissioning Fee (ICU)
                 </TableCell>
                 <TableCell className="text-right font-bold text-primary">
-                  EGP {installationFee.toFixed(2)}
+                  {feeIsKnown ? `EGP ${installationFee.toFixed(2)}` : 'rules did not load'}
                 </TableCell>
               </TableRow>
 
@@ -818,13 +878,33 @@ export default function QuotationSummary({
           </Table>
         </div>
 
+        {/* ── The fee above is the one this quotation keeps ── */}
+        <div className="mt-2 flex flex-wrap items-center gap-3 print:hidden">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleRecalculate}
+            disabled={isRecalculating || devices.length === 0}
+          >
+            {isRecalculating ? 'Calculating…' : 'Recalculate from ICU rules'}
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            {installationFeeOverride != null
+              ? 'The fee above is the figure set on this quotation. Recalculate replaces it with the ICU rules figure.'
+              : 'The fee above is what this quotation keeps. Recalculate replaces it with the ICU rules figure.'}
+          </p>
+        </div>
+
         <Separator className="my-6" />
 
         {/* ── ICU Installation & Commissioning Calculator ────────────── */}
         <ICUCalculatorPanel
           devices={devices}
           onTotalChange={handleIcuTotalChange}
-          initialManualAmount={Number(editingQuotation?.installation_price) || 0}
+          initialManualAmount={installationFeeOverride ?? (Number(editingQuotation?.installation_price) || 0)}
+          keepStoredFee={installationFeeOverride != null}
+          onManualOverride={onInstallationOverride}
+          onRulesError={setIcuRulesFailed}
         />
 
         <Separator className="my-6" />
@@ -903,6 +983,43 @@ export default function QuotationSummary({
           </Button>
         </div>
       </CardContent>
+
+      {/* Replacing a stored installation fee is his decision, so it is confirmed before it happens. */}
+      <AlertDialog open={recalcTarget !== null} onOpenChange={(open) => !open && setRecalcTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Replace the installation fee?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {recalcTarget && (
+                <>
+                  This quotation keeps <strong>EGP {money(recalcTarget.from)}</strong> as its installation and
+                  commissioning fee. The ICU rules price it at{' '}
+                  <strong>EGP {money(recalcTarget.to)}</strong> today.
+                  <br />
+                  Replacing it changes the quotation total, and the new figure is saved when you save the
+                  quotation.
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep the current fee</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (!recalcTarget) return;
+                onInstallationOverride?.(recalcTarget.to);
+                toast({
+                  title: 'Installation fee replaced',
+                  description: `EGP ${money(recalcTarget.from)} to EGP ${money(recalcTarget.to)}. Save the quotation to keep it.`,
+                });
+                setRecalcTarget(null);
+              }}
+            >
+              {recalcTarget ? `Use EGP ${money(recalcTarget.to)}` : 'Use the rules figure'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }
